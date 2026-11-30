@@ -1210,3 +1210,101 @@ describe('useExpenseTransactionQuery', () => {
     expect(result.current.expenseTransactionData).toBeUndefined();
   });
 });
+
+// ---------------------------------------------------------------------------
+// createExpenseTransaction - client id and exact-row id swap (MM-032, MM-039)
+// ---------------------------------------------------------------------------
+describe('createExpenseTransaction - client id', () => {
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  it('a retried create sends the same client id on both attempts', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: 1, retryDelay: 0 } },
+    });
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(QueryClientProvider, { client: queryClient }, children);
+
+    let postAttempts = 0;
+    mockFetch.mockImplementation((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') {
+        return Promise.resolve({ ok: true, json: async () => ({ transactions: [], total: 0, hasMore: false }) });
+      }
+      postAttempts += 1;
+      // First attempt: the response is lost; the retry succeeds.
+      if (postAttempts === 1) return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve({ ok: true, json: async () => mockExpense });
+    });
+
+    const { result } = renderHook(() => useExpenseTransactionsQuery(), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const name = 'Retried';
+    await act(async () => {
+      await result.current.createExpenseTransactionAsync({ payload: { name, amount: '50', accountId: 'acc-1', expenseTypeId: 'type-1', date: '2026-02-01', isInstallment: false }, meta: { accountName: 'BDO Savings', expenseTypeName: 'Food' } });
+    });
+
+    const postBodies = mockFetch.mock.calls
+      .filter(([, init]) => init?.method === 'POST')
+      .map(([, init]) => JSON.parse(init.body));
+    expect(postBodies).toHaveLength(2);
+    expect(postBodies[0].id).toMatch(UUID_RE);
+    expect(postBodies[1].id).toBe(postBodies[0].id);
+  });
+
+  it('two overlapping creates each swap only their own optimistic row to their own server id', async () => {
+    const { queryClient, wrapper } = createWrapperWithClient();
+    // An inactive first-page list cache: it receives optimistic rows and is not
+    // refetched by the post-settle invalidation, so the swap stays observable.
+    const listKey = ['expenseTransactions', { skip: 0, take: 10 }];
+    queryClient.setQueryData(listKey, { transactions: [], total: 0, hasMore: false });
+    queryClient.setQueryData(['recentTransactions'], []);
+
+    const resolvePost = new Map<string, (v: unknown) => void>();
+    const postBody = new Map<string, any>();
+    mockFetch.mockImplementation((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') {
+        return Promise.resolve({ ok: true, json: async () => ({ transactions: [], total: 0, hasMore: false }) });
+      }
+      const body = JSON.parse(init.body as string);
+      postBody.set(body.name, body);
+      return new Promise((resolve) => resolvePost.set(body.name, resolve));
+    });
+
+    const { result } = renderHook(() => useExpenseTransactionsQuery(), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    for (const name of ['First', 'Second']) {
+      act(() => {
+        result.current.createExpenseTransaction({ payload: { name, amount: '50', accountId: 'acc-1', expenseTypeId: 'type-1', date: '2026-02-01', isInstallment: false }, meta: { accountName: 'BDO Savings', expenseTypeName: 'Food' } });
+      });
+    }
+    await waitFor(() => expect(resolvePost.size).toBe(2));
+
+    const listId = (name: string) =>
+      queryClient.getQueryData<any>(listKey).transactions.find((t: any) => t.name === name)?.id;
+    const recentId = (name: string) =>
+      queryClient.getQueryData<any[]>(['recentTransactions'])!.find((t: any) => t.name === name)?.id;
+
+    expect(postBody.get('First').id).toMatch(UUID_RE);
+    expect(postBody.get('Second').id).toMatch(UUID_RE);
+    expect(postBody.get('First').id).not.toBe(postBody.get('Second').id);
+    const secondOptimisticId = `optimistic-${postBody.get('Second').id}`;
+    expect(listId('Second')).toBe(secondOptimisticId);
+
+    await act(async () => {
+      resolvePost.get('First')!({ ok: true, json: async () => ({ ...mockExpense, id: 'server-first', name: 'First' }) });
+    });
+    await waitFor(() => expect(listId('First')).toBe('server-first'));
+    expect(recentId('First')).toBe('server-first');
+    expect(listId('Second')).toBe(secondOptimisticId);
+    expect(recentId('Second')).toBe(secondOptimisticId);
+
+    await act(async () => {
+      resolvePost.get('Second')!({ ok: true, json: async () => ({ ...mockExpense, id: 'server-second', name: 'Second' }) });
+    });
+    await waitFor(() => expect(listId('Second')).toBe('server-second'));
+    expect(recentId('Second')).toBe('server-second');
+    expect(listId('First')).toBe('server-first');
+    expect(recentId('First')).toBe('server-first');
+  });
+});
