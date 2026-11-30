@@ -5,12 +5,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/prisma";
 import { buildIncomeWhere, parseListParams } from "@/lib/transaction-where";
 import { PrismaPromise } from "@prisma/client";
+import { randomUUID } from "crypto";
 import { onIncomeTransactionChange } from "@/lib/statement-recalculator";
 import { z } from "zod";
 import { findUnownedRef } from "@/lib/ownership";
 import { isMoneyString, MONEY_MESSAGE } from "@/lib/validations/money";
 
 const ServerPostIncomeSchema = z.object({
+  id: z.string().uuid().optional(),
   name: z.string().min(1, "Name is required").max(100),
   amount: z.string().min(1, "Amount is required").refine(
     (val) => isMoneyString(val),
@@ -119,7 +121,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { name, amount, accountId, incomeTypeId, date, description, tagIds } = parseResult.data;
+    const { id, name, amount, accountId, incomeTypeId, date, description, tagIds } = parseResult.data;
+    const incomeTransactionId = id ?? randomUUID();
 
     const unownedRef = await findUnownedRef(session.user.id, {
       accountIds: [accountId],
@@ -144,6 +147,7 @@ export async function POST(request: NextRequest) {
       }),
       db.incomeTransaction.create({
         data: {
+          id: incomeTransactionId,
           userId: session.user.id,
           name,
           amount: parseFloat(amount),
@@ -163,7 +167,25 @@ export async function POST(request: NextRequest) {
       }),
     ];
 
-    const results = await db.$transaction(operations);
+    let results: unknown[];
+    try {
+      results = await db.$transaction(operations);
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'P2002') {
+        const existing = await db.incomeTransaction.findFirst({
+          where: { id: incomeTransactionId, userId: session.user.id },
+          include: { account: true, incomeType: true, tags: true },
+        });
+        if (existing) {
+          return NextResponse.json(existing, { status: 200 });
+        }
+        return NextResponse.json(
+          { error: 'Transaction id already in use' },
+          { status: 409 }
+        );
+      }
+      throw error;
+    }
     const result = results[results.length - 1];
     const accountResult = results[0] as { accountType?: string } | undefined;
     const accountType = accountResult?.accountType;
