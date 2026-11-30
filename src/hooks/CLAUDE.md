@@ -7,14 +7,14 @@ Loaded when working in `src/hooks/`. One hook per domain; list query keys are `[
 `useExpenseTransactionsQuery.ts` is the reference implementation; income/transfer are twins. Steps:
 
 1. **onMutate:** `cancelQueries` for the list predicate (+ recentTransactions where shown) -> snapshot via `getQueriesData(...)` filtered to `data !== undefined` -> `snapshotBalanceCaches(queryClient)`.
-2. Build the optimistic row with id `` `optimistic-${crypto.randomUUID()}` `` and patch caches with `setQueriesData`:
+2. Build the optimistic row with id `` `optimistic-${payload.id}` `` (the id comes from the create wrapper, generated once per create so retries reuse it) and patch caches with `setQueriesData`:
    - create: prepend only to first-page / unfiltered list caches (see the predicate in the reference impl), bump `total`; prepend to recentTransactions and `slice(0, 5)`.
    - update: merge **scalar fields only** - relation display objects (`account`, `expenseType`) reconcile via the refetch. The old row comes from the cached lists; if it isn't cached, skip balance optimism entirely.
    - delete: filter the row out, decrement `total`.
 3. Apply balance deltas with `applyAccountDelta` / `applyBudgetSpentDelta` from `optimisticBalances.ts`. Signs mirror the server (expense -, income +, transfer -from/+to/-fee; update = reverse old then apply new; delete = reverse). Installment parents are excluded from balance/budget deltas.
 4. Return all snapshots as the mutation context.
 5. **onError:** write every snapshot back (`setQueryData` per entry, `restoreBalanceCaches`) + sonner toast.
-6. **onSuccess (create only):** merge the real server id onto the `optimistic-` row - do NOT replace the row wholesale; the POST response lacks the relations the tables render.
+6. **onSuccess (create only):** merge the real server id onto exactly the `optimistic-${variables.payload.id}` row (never every `optimistic-` row) - do NOT replace the row wholesale; the POST response lacks the relations the tables render.
 7. **onSettled:** `invalidateAfterTransactionWrite(queryClient, ownListKey, extraEagerKeys?)` - the ONLY place post-write invalidation happens.
 
 ## Rules

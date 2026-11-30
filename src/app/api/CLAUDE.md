@@ -16,6 +16,8 @@ Errors: try/catch around the handler, `NextResponse.json({ error }, { status })`
 
 Account balances are denormalized on `FinancialAccount.currentBalance`. Mutations build an `operations: PrismaPromise[]` array - balance update(s) + transaction record write(s) - and execute with a single `await db.$transaction(operations)`. Never split these into separate awaits.
 
+Idempotent creates: expense/income/transfer POST accept an optional client UUID `id` used as the primary key. A P2002 on the batch `$transaction` rolls back records and balances; the route then returns the existing row (200, no `after()`) or 409 if the id is not this user's.
+
 Balance semantics (client optimistic code mirrors these exactly - if you change them, update `src/hooks/optimisticBalances.ts`):
 
 - expense create = `-amount`; income create = `+amount`
