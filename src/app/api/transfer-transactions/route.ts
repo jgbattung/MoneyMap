@@ -12,6 +12,7 @@ import { findUnownedRef } from "@/lib/ownership";
 import { isMoneyString, MONEY_MESSAGE } from "@/lib/validations/money";
 
 const ServerPostTransferSchema = z.object({
+  id: z.string().uuid().optional(),
   name: z.string().min(1, "Name is required").max(100),
   amount: z.string().min(1, "Amount is required").refine(
     (val) => isMoneyString(val),
@@ -127,7 +128,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { name, amount, fromAccountId, toAccountId, transferTypeId, date, notes, feeAmount, tagIds } = parseResult.data;
+    const { id, name, amount, fromAccountId, toAccountId, transferTypeId, date, notes, feeAmount, tagIds } = parseResult.data;
+    const transferTransactionId = id ?? randomUUID();
 
     const operations: PrismaPromise<unknown>[] = [];
     let feeExpenseId: string | null = null;
@@ -208,6 +210,7 @@ export async function POST(request: NextRequest) {
     operations.push(
       db.transferTransaction.create({
         data: {
+          id: transferTransactionId,
           userId: session.user.id,
           name: name,
           amount: parseFloat(amount),
@@ -246,7 +249,31 @@ export async function POST(request: NextRequest) {
       })
     );
 
-    const results = await db.$transaction(operations);
+    let results: unknown[];
+    try {
+      results = await db.$transaction(operations);
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'P2002') {
+        const existing = await db.transferTransaction.findFirst({
+          where: { id: transferTransactionId, userId: session.user.id },
+          include: {
+            fromAccount: true,
+            toAccount: true,
+            transferType: true,
+            feeExpense: true,
+            tags: true,
+          },
+        });
+        if (existing) {
+          return NextResponse.json(existing, { status: 200 });
+        }
+        return NextResponse.json(
+          { error: 'Transaction id already in use' },
+          { status: 409 }
+        );
+      }
+      throw error;
+    }
     const result = results[transferIndex] as { fromAccountId: string; toAccountId: string; transferTypeId: string; date: Date };
     const fromAccountResult = results[transferIndex + 1] as { accountType?: string } | undefined;
     const toAccountResult = results[transferIndex + 2] as { accountType?: string } | undefined;
