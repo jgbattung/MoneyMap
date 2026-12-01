@@ -1,11 +1,12 @@
 "use client"
 
 import React from 'react'
+import { useSelectableCard, type SelectableCardProps } from '@/components/transactions/bulk/useSelectableCard'
 import { format } from 'date-fns'
 import { Icons } from '../icons'
 import { Badge } from '../ui/badge'
 
-interface IncomeCardProps {
+interface IncomeCardProps extends SelectableCardProps {
   id: string;
   name: string;
   amount: string;
@@ -31,6 +32,7 @@ const IncomeCard = ({
   incomeType,
   tags,
   onClick,
+  ...selectionProps
 }: IncomeCardProps) => {
   const totalAmount = parseFloat(amount);
   
@@ -41,11 +43,14 @@ const IncomeCard = ({
 
   const displayDate = format(new Date(date), 'MMM d, yyyy');
 
+  const { rootProps, selectionClassName, indicator } = useSelectableCard(selectionProps, onClick);
+
   return (
     <div
-      className='money-map-card-interactive flex flex-col gap-3 cursor-pointer'
-      onClick={onClick}
+      className={`money-map-card-interactive flex flex-col gap-3 cursor-pointer${selectionClassName}`}
+      {...rootProps}
     >
+      {indicator}
       <div className='flex items-center gap-2'>
         <div className='p-2 bg-primary/10 rounded-lg'>
           <Icons.addIncome size={20} className='text-primary' />
