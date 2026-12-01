@@ -43,6 +43,10 @@ function RowCell<T extends { id: string }>({ row, table }: { row: Row<T>; table:
   const bulk = getBulk(table);
   if (!bulk) return null;
 
+  // An edited row shows no checkbox, so the row's first button stays its date picker.
+  const editedRows = (table.options.meta as { editedRows?: Record<string, boolean> } | undefined)?.editedRows;
+  if (editedRows?.[row.id]) return null;
+
   const reason = bulk.getDisabledReason(row);
   const checkbox = (
     <Checkbox
