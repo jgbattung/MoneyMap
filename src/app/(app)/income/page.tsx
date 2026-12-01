@@ -15,6 +15,9 @@ import { SkeletonIncomeCard } from '@/components/shared/SkeletonIncomeCard';
 import IncomeTable from '@/components/tables/income/IncomeTable';
 import { Button } from '@/components/ui/button';
 import { MobileFilterBar } from "@/components/transactions/filters/MobileFilterBar";
+import { BulkActionBar } from "@/components/transactions/bulk/BulkActionBar";
+import { MobileSelectionHeader } from "@/components/transactions/bulk/MobileSelectionHeader";
+import { useRowSelection } from "@/hooks/useRowSelection";
 import { useTransactionFilters } from "@/hooks/useTransactionFilters";
 import { useIncomeFilterOptions } from "@/hooks/useTransactionFilterOptions";
 import { HandCoins } from 'lucide-react';
@@ -55,6 +58,8 @@ const Income = () => {
   const filterState = useTransactionFilters();
   const { preset, filters, queryDates } = filterState;
   const filterOptions = useIncomeFilterOptions();
+  const selection = useRowSelection();
+  const clearSelection = selection.clear;
 
   const { incomeTransactions, hasMore, isLoading, isFetchingMore, total, totalAmount } = useIncomeTransactionsQuery({
     skip: 0,
@@ -85,6 +90,11 @@ const Income = () => {
   useEffect(() => {
     setDisplayCount(ITEMS_PER_LOAD);
   }, [debouncedSearchTerm, preset, filters]);
+
+  // Leave selection mode when the search or filters change
+  useEffect(() => {
+    clearSelection();
+  }, [debouncedSearchTerm, preset, filters, clearSelection]);
 
   const sortedIncomeTypes = [...incomeTypes].sort((a, b) => {
     if (a.monthlyTarget && b.monthlyTarget) {
@@ -272,6 +282,22 @@ const Income = () => {
             </div>
           ) : (
             <>
+              {selection.selectionMode && (
+                <>
+                  <MobileSelectionHeader
+                    count={selection.count}
+                    onSelectAll={() => selection.setAll(incomeTransactions.map((income) => income.id))}
+                    onDone={selection.clear}
+                  />
+                  <BulkActionBar
+                    kind="income"
+                    variant="mobile"
+                    selectedIds={selection.selectedIds}
+                    onClear={selection.clear}
+                    onSuccess={selection.clear}
+                  />
+                </>
+              )}
               {incomeTransactions.map((income) => (
                 <IncomeCard
                   key={income.id}
@@ -284,6 +310,10 @@ const Income = () => {
                   incomeType={income.incomeType}
                   tags={income.tags}
                   onClick={() => handleIncomeTransactionCardClick(income.id)}
+                  selectionMode={selection.selectionMode}
+                  selected={selection.isSelected(income.id)}
+                  onLongPress={() => selection.enterSelectionMode(income.id)}
+                  onToggleSelect={() => selection.toggle(income.id)}
                 />
               ))}
               

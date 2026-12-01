@@ -10,6 +10,9 @@ import TransferTable from '@/components/tables/transfers/TransferTable';
 import { useTransfersQuery } from '@/hooks/useTransferTransactionsQuery';
 import { Button } from '@/components/ui/button';
 import { MobileFilterBar } from "@/components/transactions/filters/MobileFilterBar";
+import { BulkActionBar } from "@/components/transactions/bulk/BulkActionBar";
+import { MobileSelectionHeader } from "@/components/transactions/bulk/MobileSelectionHeader";
+import { useRowSelection } from "@/hooks/useRowSelection";
 import { useTransactionFilters } from "@/hooks/useTransactionFilters";
 import { useTransferFilterOptions } from "@/hooks/useTransactionFilterOptions";
 import { SearchX } from 'lucide-react';
@@ -25,6 +28,8 @@ const Transactions = () => {
   const filterState = useTransactionFilters();
   const { preset, filters, queryDates } = filterState;
   const filterOptions = useTransferFilterOptions();
+  const selection = useRowSelection();
+  const clearSelection = selection.clear;
 
   const { transfers, hasMore, isLoading, isFetchingMore, total } = useTransfersQuery({
     skip: 0,
@@ -50,6 +55,11 @@ const Transactions = () => {
   useEffect(() => {
     setDisplayCount(ITEMS_PER_LOAD);
   }, [debouncedSearchTerm, preset, filters]);
+
+  // Leave selection mode when the search or filters change
+  useEffect(() => {
+    clearSelection();
+  }, [debouncedSearchTerm, preset, filters, clearSelection]);
 
   const handleTransferCardClick = (transferId: string) => {
     setSelectedTransferId(transferId);
@@ -115,6 +125,22 @@ const Transactions = () => {
             />
           ) : (
             <>
+              {selection.selectionMode && (
+                <>
+                  <MobileSelectionHeader
+                    count={selection.count}
+                    onSelectAll={() => selection.setAll(transfers.map((transfer) => transfer.id))}
+                    onDone={selection.clear}
+                  />
+                  <BulkActionBar
+                    kind="transfer"
+                    variant="mobile"
+                    selectedIds={selection.selectedIds}
+                    onClear={selection.clear}
+                    onSuccess={selection.clear}
+                  />
+                </>
+              )}
               {transfers.map((transfer) => (
                 <TransferCard
                   key={transfer.id}
@@ -127,6 +153,10 @@ const Transactions = () => {
                   transferType={transfer.transferType}
                   tags={transfer.tags}
                   onClick={() => handleTransferCardClick(transfer.id)}
+                  selectionMode={selection.selectionMode}
+                  selected={selection.isSelected(transfer.id)}
+                  onLongPress={() => selection.enterSelectionMode(transfer.id)}
+                  onToggleSelect={() => selection.toggle(transfer.id)}
                 />
               ))}
               
