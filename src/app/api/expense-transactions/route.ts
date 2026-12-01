@@ -13,6 +13,7 @@ import { findUnownedRef } from "@/lib/ownership";
 import { isMoneyString, MONEY_MESSAGE } from "@/lib/validations/money";
 
 const ServerPostExpenseSchema = z.object({
+  id: z.string().uuid().optional(),
   name: z.string().min(1, "Name is required").max(100, "Name is too long"),
   amount: z.string().min(1, "Amount is required").refine(
     (val) => isMoneyString(val),
@@ -126,6 +127,7 @@ export async function POST(request: NextRequest) {
     }
 
     const {
+      id,
       name,
       amount,
       accountId,
@@ -192,7 +194,7 @@ export async function POST(request: NextRequest) {
     }
 
     const parsedAmount = parseFloat(amount);
-    const expenseTransactionId = randomUUID();
+    const expenseTransactionId = id ?? randomUUID();
 
     let monthlyAmount: number | null = null;
     let remainingInstallments: number | null = null;
@@ -303,7 +305,24 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const results = await db.$transaction(operations);
+    let results: unknown[];
+    try {
+      results = await db.$transaction(operations);
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'P2002') {
+        const existing = await db.expenseTransaction.findFirst({
+          where: { id: expenseTransactionId, userId: session.user.id },
+        });
+        if (existing) {
+          return NextResponse.json(existing, { status: 200 });
+        }
+        return NextResponse.json(
+          { error: 'Transaction id already in use' },
+          { status: 409 }
+        );
+      }
+      throw error;
+    }
     const result = results[0] as { accountId: string; date: Date };
     // The financialAccount.update result (when present) carries accountType
     const accountResult = results[1] as { accountType?: string } | undefined;

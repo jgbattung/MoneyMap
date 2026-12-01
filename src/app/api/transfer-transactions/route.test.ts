@@ -27,6 +27,7 @@ vi.mock('@/lib/prisma', () => ({
     transferTransaction: {
       count: vi.fn(),
       findMany: vi.fn(),
+      findFirst: vi.fn(),
       create: vi.fn(),
     },
     expenseType: {
@@ -56,6 +57,7 @@ vi.mock('@/lib/statement-recalculator', () => ({
 import { GET, POST } from './route';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/prisma';
+import { onTransferTransactionChange } from '@/lib/statement-recalculator';
 
 const mockSession = {
   user: { id: 'user-123', name: 'Test User', email: 'test@example.com' },
@@ -529,5 +531,69 @@ describe('POST /api/transfer-transactions - ownership on the fee path', () => {
     expect(response.status).toBe(404);
     expect(db.expenseType.create).not.toHaveBeenCalled();
     expect(db.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+// -----------------------------------------------------------------------
+// POST /api/transfer-transactions - client id idempotency (MM-032)
+// -----------------------------------------------------------------------
+describe('POST /api/transfer-transactions - client id idempotency', () => {
+  const CLIENT_ID = '3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b';
+  const uniqueViolation = () =>
+    Object.assign(new Error('Unique constraint failed on the fields: (`id`)'), { code: 'P2002' });
+
+  it('creates the record with the client-supplied id', async () => {
+    vi.mocked(db.$transaction).mockResolvedValue([{ ...mockTransfer, fromAccount: {}, toAccount: {}, transferType: {}, feeExpense: null, tags: [] }, {}, {}] as any);
+
+    const response = await POST(makePostRequest({ ...validPostBody, id: CLIENT_ID }));
+
+    expect(response.status).toBe(201);
+    const data = vi.mocked(db.transferTransaction.create).mock.calls[0][0].data as any;
+    expect(data.id).toBe(CLIENT_ID);
+  });
+
+  it('rejects a non-UUID id with 400 and writes nothing', async () => {
+    const response = await POST(makePostRequest({ ...validPostBody, id: 'not-a-uuid' }));
+    const data = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(data.error).toBe('Validation failed');
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('replays a duplicate id as 200 with the existing row and schedules no statement recalculation', async () => {
+    const existing = { ...mockTransfer, id: CLIENT_ID };
+    vi.mocked(db.$transaction).mockRejectedValue(uniqueViolation());
+    vi.mocked(db.transferTransaction.findFirst).mockResolvedValue(existing as any);
+
+    const response = await POST(makePostRequest({ ...validPostBody, id: CLIENT_ID }));
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data).toEqual(JSON.parse(JSON.stringify(existing)));
+    expect(db.transferTransaction.findFirst).toHaveBeenCalledWith({
+        where: { id: CLIENT_ID, userId: 'user-123' },
+        include: {
+          fromAccount: true,
+          toAccount: true,
+          transferType: true,
+          feeExpense: true,
+          tags: true,
+        },
+      });
+    expect(onTransferTransactionChange).not.toHaveBeenCalled();
+  });
+
+  it('returns 409 when the duplicate id is not a record of this user', async () => {
+    vi.mocked(db.$transaction).mockRejectedValue(uniqueViolation());
+    vi.mocked(db.transferTransaction.findFirst).mockResolvedValue(null);
+
+    const response = await POST(makePostRequest({ ...validPostBody, id: CLIENT_ID }));
+    const data = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(data.error).toBe('Transaction id already in use');
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(onTransferTransactionChange).not.toHaveBeenCalled();
   });
 });

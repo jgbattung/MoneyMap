@@ -1048,3 +1048,67 @@ describe('useTransferQuery', () => {
     expect(result.current.transactionData).toBeUndefined();
   });
 });
+
+// ---------------------------------------------------------------------------
+// createTransfer - client id and exact-row id swap (MM-032, MM-039)
+// ---------------------------------------------------------------------------
+describe('createTransfer - client id', () => {
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  it('two overlapping creates each swap only their own optimistic row to their own server id', async () => {
+    const { queryClient, wrapper } = createWrapperWithClient();
+    // An inactive first-page list cache: it receives optimistic rows and is not
+    // refetched by the post-settle invalidation, so the swap stays observable.
+    const listKey = ['transfers', { skip: 0, take: 10 }];
+    queryClient.setQueryData(listKey, { transactions: [], total: 0, hasMore: false });
+    queryClient.setQueryData(['recentTransactions'], []);
+
+    const resolvePost = new Map<string, (v: unknown) => void>();
+    const postBody = new Map<string, any>();
+    mockFetch.mockImplementation((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') {
+        return Promise.resolve({ ok: true, json: async () => ({ transactions: [], total: 0, hasMore: false }) });
+      }
+      const body = JSON.parse(init.body as string);
+      postBody.set(body.name, body);
+      return new Promise((resolve) => resolvePost.set(body.name, resolve));
+    });
+
+    const { result } = renderHook(() => useTransfersQuery(), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    for (const name of ['First', 'Second']) {
+      act(() => {
+        result.current.createTransfer({ payload: { name, amount: '500', fromAccountId: 'acc-1', toAccountId: 'acc-2', transferTypeId: 'type-1', date: '2026-02-01' }, meta: { fromAccountName: 'Checking', toAccountName: 'Savings', transferTypeName: 'Internal' } });
+      });
+    }
+    await waitFor(() => expect(resolvePost.size).toBe(2));
+
+    const listId = (name: string) =>
+      queryClient.getQueryData<any>(listKey).transactions.find((t: any) => t.name === name)?.id;
+    const recentId = (name: string) =>
+      queryClient.getQueryData<any[]>(['recentTransactions'])!.find((t: any) => t.name === name)?.id;
+
+    expect(postBody.get('First').id).toMatch(UUID_RE);
+    expect(postBody.get('Second').id).toMatch(UUID_RE);
+    expect(postBody.get('First').id).not.toBe(postBody.get('Second').id);
+    const secondOptimisticId = `optimistic-${postBody.get('Second').id}`;
+    expect(listId('Second')).toBe(secondOptimisticId);
+
+    await act(async () => {
+      resolvePost.get('First')!({ ok: true, json: async () => ({ ...mockTransfer, id: 'server-first', name: 'First' }) });
+    });
+    await waitFor(() => expect(listId('First')).toBe('server-first'));
+    expect(recentId('First')).toBe('server-first');
+    expect(listId('Second')).toBe(secondOptimisticId);
+    expect(recentId('Second')).toBe(secondOptimisticId);
+
+    await act(async () => {
+      resolvePost.get('Second')!({ ok: true, json: async () => ({ ...mockTransfer, id: 'server-second', name: 'Second' }) });
+    });
+    await waitFor(() => expect(listId('Second')).toBe('server-second'));
+    expect(recentId('Second')).toBe('server-second');
+    expect(listId('First')).toBe('server-first');
+    expect(recentId('First')).toBe('server-first');
+  });
+});

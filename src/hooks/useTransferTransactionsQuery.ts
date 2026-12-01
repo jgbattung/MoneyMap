@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { RECENT_TRANSACTION_QUERY_KEYS, type RecentTransaction } from "./useRecentTransactions";
@@ -96,7 +97,7 @@ function buildOptimisticTransfer(
 ): TransferTransaction {
   const now = new Date().toISOString();
   return {
-    id: `optimistic-${crypto.randomUUID()}`,
+    id: `optimistic-${formValues.id}`,
     userId: '',
     name: formValues.name as string,
     amount: parseFloat(formValues.amount as string),
@@ -123,7 +124,7 @@ function buildOptimisticRecentTransfer(
 ): RecentTransaction {
   const now = new Date().toISOString();
   return {
-    id: `optimistic-${crypto.randomUUID()}`,
+    id: `optimistic-${formValues.id}`,
     type: 'TRANSFER',
     name: formValues.name as string,
     amount: parseFloat(formValues.amount as string),
@@ -287,7 +288,8 @@ export const useTransfersQuery = (options: UseTransfersOptions = {}) => {
         duration: 6000,
       });
     },
-    onSuccess: (serverTransaction: TransferTransaction) => {
+    onSuccess: (serverTransaction: TransferTransaction, variables) => {
+      const optimisticId = `optimistic-${variables.payload.id}`;
       // Give the optimistic row its real server id. We merge the id onto the
       // existing optimistic row instead of replacing it wholesale, because the
       // POST response is a bare create() result without the account relations
@@ -299,7 +301,7 @@ export const useTransfersQuery = (options: UseTransfersOptions = {}) => {
           return {
             ...old,
             transactions: old.transactions.map((t) =>
-              t.id.startsWith('optimistic-') ? { ...t, id: serverTransaction.id } : t
+              t.id === optimisticId ? { ...t, id: serverTransaction.id } : t
             ),
           };
         }
@@ -309,7 +311,7 @@ export const useTransfersQuery = (options: UseTransfersOptions = {}) => {
         (old) => {
           if (!old) return old;
           return old.map((t) =>
-            t.id.startsWith('optimistic-')
+            t.id === optimisticId
               ? { ...t, id: serverTransaction.id }
               : t
           );
@@ -322,7 +324,33 @@ export const useTransfersQuery = (options: UseTransfersOptions = {}) => {
     },
   });
 
-  const updateTransferMutation = useMutation({
+  // The client id is generated once per create call, so TanStack retries
+  // (which reuse the same variables) send the same id and the server dedupes.
+  const { mutate: createMutate, mutateAsync: createMutateAsync } = createTransferMutation;
+  const createWithClientId = useCallback(
+    (
+      variables: CreateTransferVariables,
+      options?: Parameters<typeof createMutate>[1]
+    ) =>
+      createMutate(
+        { ...variables, payload: { ...variables.payload, id: crypto.randomUUID() } },
+        options
+      ),
+    [createMutate]
+  );
+  const createWithClientIdAsync = useCallback(
+    (
+      variables: CreateTransferVariables,
+      options?: Parameters<typeof createMutateAsync>[1]
+    ) =>
+      createMutateAsync(
+        { ...variables, payload: { ...variables.payload, id: crypto.randomUUID() } },
+        options
+      ),
+    [createMutateAsync]
+  );
+
+  const updateTransferMutation =useMutation({
     mutationFn: updateTransfer,
     onMutate: async (variables) => {
       const { id, ...changes } = variables;
@@ -508,8 +536,8 @@ export const useTransfersQuery = (options: UseTransfersOptions = {}) => {
     isLoading: isPending,
     isFetchingMore: isFetching && isPlaceholderData,
     error: error ? (error instanceof Error ? error.message : 'An error occurred') : null,
-    createTransfer: createTransferMutation.mutate,
-    createTransferAsync: createTransferMutation.mutateAsync,
+    createTransfer: createWithClientId,
+    createTransferAsync: createWithClientIdAsync,
     updateTransfer: updateTransferMutation.mutateAsync,
     deleteTransfer: deleteTransferMutation.mutate,
     deleteTransferAsync: deleteTransferMutation.mutateAsync,
