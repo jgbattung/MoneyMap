@@ -23,10 +23,13 @@ import { useAccountsQuery } from '@/hooks/useAccountsQuery';
 import { useEditableTable } from '@/hooks/useEditableTable';
 import { IncomeTransaction, useIncomeTransactionsQuery } from '@/hooks/useIncomeTransactionsQuery';
 import { IconCheck, IconEdit, IconX } from '@tabler/icons-react';
-import { createColumnHelper, flexRender, getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
+import { createColumnHelper, type Row, flexRender, getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import { ChevronDownIcon, ChevronLeft, ChevronRight, SearchIcon, SearchX, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BulkActionBar } from '@/components/transactions/bulk/BulkActionBar';
+import { createSelectColumn } from '@/components/transactions/bulk/selectColumn';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { toast } from 'sonner';
 import { useIncomeTypesQuery } from '@/hooks/useIncomeTypesQuery';
 import { useTagsQuery } from '@/hooks/useTagsQuery';
@@ -361,6 +364,7 @@ const IncomeTable = ({ accountId }: IncomeTableProps = {}) => {
 
   // Memoize the columns with proper dependencies
   const columns = useMemo(() => [
+    createSelectColumn<IncomeTransaction>(),
     columnHelper.accessor("date", {
       header: "Date",
       cell: CellContent,
@@ -429,8 +433,22 @@ const IncomeTable = ({ accountId }: IncomeTableProps = {}) => {
     deleteIncomeTransaction(idToDelete);
   };
 
+  const selection = useRowSelection();
+  const bulkMeta = useMemo(() => ({
+    isSelected: selection.isSelected,
+    toggle: selection.toggle,
+    setAll: selection.setAll,
+    clear: selection.clear,
+    getDisabledReason: (row: Row<IncomeTransaction>) => {
+      if (editedRows[row.id]) return "Finish editing this row first";
+      return null;
+    },
+  }), [selection.isSelected, selection.toggle, selection.setAll, selection.clear, editedRows]);
+  const anyRowEditing = Object.values(editedRows).some(Boolean);
+
   // Memoize the table meta object
   const tableMeta = useMemo(() => ({
+    bulk: bulkMeta,
     editedRows,
     setEditedRows,
     updateData,
@@ -442,7 +460,7 @@ const IncomeTable = ({ accountId }: IncomeTableProps = {}) => {
     isDeleting,
     setDeleteDialogOpen,
     setTransactionToDelete,
-  }), [editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateIncomeTransaction, isUpdating, deleteIncomeTransaction, isDeleting]);
+  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateIncomeTransaction, isUpdating, deleteIncomeTransaction, isDeleting]);
 
   const table = useReactTable({
     data: mergedData,
@@ -466,6 +484,15 @@ const IncomeTable = ({ accountId }: IncomeTableProps = {}) => {
       table.setPageIndex(pageCount - 1);
     }
   }, [mergedData.length, table]);
+
+  // Selection never survives a page, filter, or search change.
+  const pageIndex = table.getState().pagination.pageIndex;
+  const pageSize = table.getState().pagination.pageSize;
+  const filtersKey = JSON.stringify(filters);
+  const clearSelection = selection.clear;
+  useEffect(() => {
+    clearSelection();
+  }, [pageIndex, pageSize, debouncedSearchTerm, preset, filtersKey, accountId, clearSelection]);
 
   const isLoadingData = accountsLoading || incomeTypesLoading;
 
@@ -586,6 +613,17 @@ const IncomeTable = ({ accountId }: IncomeTableProps = {}) => {
         />
         {(isActive || debouncedSearchTerm) && (
           <FilterSummary kind="income" total={total} totalAmount={totalAmount} />
+        )}
+
+        {selection.count > 0 && (
+          <BulkActionBar
+            kind="income"
+            variant="desktop"
+            selectedIds={selection.selectedIds}
+            onClear={selection.clear}
+            onSuccess={selection.clear}
+            disabled={anyRowEditing}
+          />
         )}
 
         {/* Table */}
