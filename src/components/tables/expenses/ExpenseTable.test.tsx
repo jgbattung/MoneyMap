@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -126,14 +126,21 @@ vi.mock('@/components/ui/toggle-group', () => {
   };
 });
 
-vi.mock('@/components/ui/popover', () => ({
-  Popover: ({ children }: { children: React.ReactNode }) =>
-    React.createElement('div', null, children),
-  PopoverTrigger: ({ children }: { children: React.ReactNode }) =>
-    React.createElement('div', null, children),
-  PopoverContent: ({ children }: { children: React.ReactNode }) =>
-    React.createElement('div', null, children),
-}));
+// Content always renders; a trigger click forwards open=true to onOpenChange so
+// controlled popovers (the bulk action panels) can be opened.
+vi.mock('@/components/ui/popover', () => {
+  const Ctx = React.createContext<((open: boolean) => void) | undefined>(undefined);
+  return {
+    Popover: ({ children, onOpenChange }: { children: React.ReactNode; onOpenChange?: (open: boolean) => void }) =>
+      React.createElement(Ctx.Provider, { value: onOpenChange }, React.createElement('div', null, children)),
+    PopoverTrigger: ({ children }: { children: React.ReactNode }) => {
+      const onOpenChange = React.useContext(Ctx);
+      return React.createElement('div', { onClick: () => onOpenChange?.(true) }, children);
+    },
+    PopoverContent: ({ children }: { children: React.ReactNode }) =>
+      React.createElement('div', null, children),
+  };
+});
 
 // The filter UI has its own tests; here the stubs forward the callbacks so the
 // table's wiring (params sent to the hook, chip removal, summary) is exercised.
@@ -1263,5 +1270,89 @@ describe('ExpenseTable inline save payload (characterization)', () => {
     expect(payload.isInstallment).toBe(false);
     expect(payload.installmentDuration).toBeNull();
     expect(payload.installmentStartDate).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Protected Behavior 5 (MM-023): desktop row selection and the bulk bar
+// ---------------------------------------------------------------------------
+describe('ExpenseTable bulk selection', () => {
+  // Page 1 (size 10): an installment parent + exp-0..exp-8; page 2: exp-9, exp-10.
+  const rows = [
+    makeExpense('exp-inst', 'Laptop installment', { isInstallment: true }),
+    ...Array.from({ length: 11 }, (_, i) => makeExpense(`exp-${i}`, `Expense ${i}`)),
+  ];
+  const mockFetch = vi.fn();
+
+  const bar = () => screen.queryByRole('toolbar', { name: 'Bulk actions' });
+  const rowCheckbox = (name: string) =>
+    within(screen.getByText(name).closest('tr') as HTMLElement).getByRole('checkbox');
+  const selectAll = () => screen.getByRole('checkbox', { name: 'Select all rows on this page' });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAllMocks(rows);
+    vi.stubGlobal('fetch', mockFetch);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("select-all picks only the current page's selectable rows and the bar shows the count", () => {
+    renderExpenseTable();
+    expect(bar()).toBeNull();
+
+    fireEvent.click(selectAll());
+
+    expect(within(bar() as HTMLElement).getByText('9 selected')).toBeTruthy();
+    expect(rowCheckbox('Expense 0').getAttribute('aria-checked')).toBe('true');
+    expect(rowCheckbox('Expense 8').getAttribute('aria-checked')).toBe('true');
+    const installment = rowCheckbox('Laptop installment');
+    expect(installment.getAttribute('aria-checked')).toBe('false');
+    expect(installment.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('clears the selection when the page changes', () => {
+    renderExpenseTable();
+    fireEvent.click(rowCheckbox('Expense 0'));
+    expect(within(bar() as HTMLElement).getByText('1 selected')).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent === '2')!);
+
+    expect(screen.getByText('Expense 9')).toBeTruthy();
+    expect(bar()).toBeNull();
+  });
+
+  it('clears the selection when the filters change', () => {
+    renderExpenseTable();
+    fireEvent.click(rowCheckbox('Expense 0'));
+    expect(bar()).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('filter-control'));
+
+    expect(bar()).toBeNull();
+    expect(rowCheckbox('Expense 0').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('sends the selected ids and clears the selection after a successful action', async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ updated: 2 }) });
+    renderExpenseTable();
+    fireEvent.click(rowCheckbox('Expense 0'));
+    fireEvent.click(rowCheckbox('Expense 1'));
+
+    fireEvent.click(within(bar() as HTMLElement).getByRole('button', { name: /Add tag/ }));
+    fireEvent.change(within(bar() as HTMLElement).getByTestId('tag-input'), { target: { value: 'tag-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to 2' }));
+
+    await waitFor(() => expect(bar()).toBeNull());
+    const bulkCall = mockFetch.mock.calls.find(([url]) => url === '/api/transactions/bulk');
+    expect(bulkCall?.[1].method).toBe('PATCH');
+    expect(JSON.parse(bulkCall?.[1].body)).toEqual({
+      kind: 'expense',
+      ids: ['exp-0', 'exp-1'],
+      action: { type: 'addTags', tagIds: ['tag-1'] },
+    });
+    expect(rowCheckbox('Expense 0').getAttribute('aria-checked')).toBe('false');
   });
 });
