@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 vi.mock('next/headers', () => ({
@@ -406,5 +406,32 @@ describe('PATCH /api/transactions/bulk - set date', () => {
     expect((await response.json()).error).toBe('Transfer fee dates follow their transfer');
     expect(db.$transaction).not.toHaveBeenCalled();
     expect(onExpenseTransactionChange).not.toHaveBeenCalled();
+  });
+});
+
+// Protected Behavior 8: regression for F2 (server-local "today" rejected the user's today)
+describe('PATCH /api/transactions/bulk - set date on a UTC server', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('accepts the user\'s today (UTC+8) while the server clock is still on the previous UTC day', async () => {
+    // Server-local 2026-12-01 20:00 (= 2026-12-01T20:00:00Z on Vercel's UTC clock), already
+    // 2026-12-02 04:00 for the user. Built in local time because process.env.TZ cannot be
+    // changed inside a vitest worker, so this holds on any machine timezone.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 1, 20, 0, 0));
+    vi.mocked(db.expenseTransaction.findMany).mockResolvedValue([expenseRow('e1')] as any);
+
+    const response = await PATCH(makeRequest({
+      kind: 'expense',
+      ids: ['e1'],
+      action: { type: 'setDate', date: '2026-12-02' },
+    }));
+
+    expect(response.status).toBe(200);
+    expect(updateArgs(db.expenseTransaction)).toEqual([
+      { where: { id: 'e1', userId: USER_ID }, data: { date: new Date('2026-12-02') } },
+    ]);
   });
 });
