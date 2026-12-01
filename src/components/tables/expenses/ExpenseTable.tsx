@@ -29,10 +29,13 @@ import { useEditableTable } from '@/hooks/useEditableTable';
 import { useTagsQuery } from '@/hooks/useTagsQuery';
 import { formatDateForAPI } from '@/lib/utils';
 import { IconCheck, IconEdit, IconX } from '@tabler/icons-react';
-import { createColumnHelper, flexRender, getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
+import { createColumnHelper, type Row, flexRender, getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import { ChevronDownIcon, ChevronLeft, ChevronRight, SearchIcon, SearchX, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BulkActionBar } from '@/components/transactions/bulk/BulkActionBar';
+import { createSelectColumn } from '@/components/transactions/bulk/selectColumn';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { toast } from 'sonner';
 import SkeletonTable from '@/components/shared/SkeletonTable';
 
@@ -436,6 +439,7 @@ const ExpenseTable = ({ accountId }: ExpenseTableProps = {}) => {
 
   // Memoize the columns with proper dependencies
   const columns = useMemo(() => [
+    createSelectColumn<ExpenseTransaction>(),
     columnHelper.accessor("date", {
       header: "Date",
       cell: CellContent,
@@ -511,8 +515,23 @@ const ExpenseTable = ({ accountId }: ExpenseTableProps = {}) => {
     deleteExpenseTransaction(idToDelete);
   };
 
+  const selection = useRowSelection();
+  const bulkMeta = useMemo(() => ({
+    isSelected: selection.isSelected,
+    toggle: selection.toggle,
+    setAll: selection.setAll,
+    clear: selection.clear,
+    getDisabledReason: (row: Row<ExpenseTransaction>) => {
+      if (row.original.isInstallment || row.original.isSystemGenerated) return "Installment rows can't be bulk edited";
+      if (editedRows[row.id]) return "Finish editing this row first";
+      return null;
+    },
+  }), [selection.isSelected, selection.toggle, selection.setAll, selection.clear, editedRows]);
+  const anyRowEditing = Object.values(editedRows).some(Boolean);
+
   // Memoize the table meta object
   const tableMeta = useMemo(() => ({
+    bulk: bulkMeta,
     editedRows,
     setEditedRows,
     updateData,
@@ -525,7 +544,7 @@ const ExpenseTable = ({ accountId }: ExpenseTableProps = {}) => {
     setDeleteDialogOpen,
     setTransactionToDelete,
     budgets,
-  }), [editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateExpenseTransaction, isUpdating, deleteExpenseTransaction, isDeleting, budgets]);
+  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateExpenseTransaction, isUpdating, deleteExpenseTransaction, isDeleting, budgets]);
 
   const table = useReactTable({
     data: mergedData,
@@ -549,6 +568,15 @@ const ExpenseTable = ({ accountId }: ExpenseTableProps = {}) => {
       table.setPageIndex(pageCount - 1);
     }
   }, [mergedData.length, table]);
+
+  // Selection never survives a page, filter, or search change.
+  const pageIndex = table.getState().pagination.pageIndex;
+  const pageSize = table.getState().pagination.pageSize;
+  const filtersKey = JSON.stringify(filters);
+  const clearSelection = selection.clear;
+  useEffect(() => {
+    clearSelection();
+  }, [pageIndex, pageSize, debouncedSearchTerm, preset, filtersKey, accountId, clearSelection]);
 
   const isLoadingData = accountsLoading || cardsLoading || expenseTypesLoading;
 
@@ -669,6 +697,17 @@ const ExpenseTable = ({ accountId }: ExpenseTableProps = {}) => {
         />
         {(isActive || debouncedSearchTerm) && (
           <FilterSummary kind="expense" total={total} totalAmount={totalAmount} />
+        )}
+
+        {selection.count > 0 && (
+          <BulkActionBar
+            kind="expense"
+            variant="desktop"
+            selectedIds={selection.selectedIds}
+            onClear={selection.clear}
+            onSuccess={selection.clear}
+            disabled={anyRowEditing}
+          />
         )}
 
         {/* Table */}

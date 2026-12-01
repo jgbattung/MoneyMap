@@ -26,6 +26,7 @@ export type ExpenseTransaction = {
   date: string;
   description?: string | null;
   isInstallment: boolean;
+  isSystemGenerated?: boolean;
   installmentDuration?: number | null;
   remainingInstallments?: number | null;
   installmentStartDate?: string | null;

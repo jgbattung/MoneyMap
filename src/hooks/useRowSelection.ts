@@ -27,7 +27,7 @@ export function useRowSelection() {
   }, []);
 
   const clear = useCallback(() => {
-    setSelected(new Set());
+    setSelected((prev) => (prev.size === 0 ? prev : new Set()));
     setSelectionMode(false);
   }, []);
 
