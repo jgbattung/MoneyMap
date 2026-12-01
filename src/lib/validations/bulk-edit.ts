@@ -6,15 +6,7 @@ export const BULK_TAG_MAX = 10;
 const dateString = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")
-  .refine((val) => !isNaN(new Date(val).getTime()), { message: "Invalid date" })
-  .refine(
-    (val) => {
-      const today = new Date();
-      const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-      return val <= todayStr;
-    },
-    { message: "Date cannot be in the future" }
-  );
+  .refine((val) => !isNaN(new Date(val).getTime()), { message: "Invalid date" });
 
 const tagIds = z.array(z.string().min(1)).min(1).max(BULK_TAG_MAX);
 
