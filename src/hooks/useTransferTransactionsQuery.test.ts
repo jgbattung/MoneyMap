@@ -11,12 +11,12 @@ import { EMPTY_FILTERS } from '@/lib/transaction-filters';
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
 
-// Mock sonner toast to avoid noise in tests
+const showToast = vi.hoisted(() => vi.fn<[
+  string, { action: { onClick: () => void }; onDismiss: () => void }
+], number>());
+
 vi.mock('sonner', () => ({
-  toast: {
-    error: vi.fn(),
-    success: vi.fn(),
-  },
+  toast: Object.assign(showToast, { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }),
 }));
 
 function createWrapper() {
@@ -66,6 +66,7 @@ const mockTransfersResponse = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockFetch.mockReset();
 });
 
 // ---------------------------------------------------------------------------
@@ -486,149 +487,30 @@ describe('useTransfersQuery', () => {
   // -------------------------------------------------------------------------
   // optimistic delete
   // -------------------------------------------------------------------------
-  describe('deleteTransfer — optimistic updates', () => {
-    it('removes the transfer from list cache optimistically', async () => {
+  describe('deleteTransfer', () => {
+    it('hides the row and invalidates related queries after the DELETE succeeds', async () => {
       const { queryClient, wrapper } = createWrapperWithClient();
-
-      const listKey = ['transfers', { skip: 0, take: 10, search: undefined, accountId: undefined }];
-      queryClient.setQueryData(listKey, {
-        transactions: [mockTransfer],
-        total: 1,
-        hasMore: false,
-      });
-
-      let resolveDelete!: (v: unknown) => void;
+      const row = { ...mockTransfer, id: 'committed-transfer' };
+      const list = { transactions: [row], total: 1, hasMore: false };
+      const detailKey = ['transfers', row.id];
+      queryClient.setQueryData(detailKey, row);
+      const relatedKeys = ['transfers', 'accounts', 'netWorth', 'netWorthHistory', 'annualSummary', 'expenseTransactions'];
+      for (const key of relatedKeys) queryClient.setQueryData([key], []);
       mockFetch
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ transactions: [], total: 0, hasMore: false }) })
-        .mockImplementationOnce(() => new Promise((resolve) => { resolveDelete = resolve; }));
+        .mockResolvedValueOnce({ ok: true, json: async () => list })
+        .mockResolvedValueOnce({ ok: true })
+        .mockResolvedValue({ ok: true, json: async () => ({ ...list, transactions: [], total: 0 }) });
 
       const { result } = renderHook(() => useTransfersQuery(), { wrapper });
-      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      await waitFor(() => expect(result.current.transfers).toEqual([row]));
+      act(() => result.current.deleteTransfer(row.id));
+      expect(result.current.transfers).toEqual([]);
+      expect(result.current.total).toBe(0);
+      expect(queryClient.getQueryData(detailKey)).toEqual(row);
+      for (const key of relatedKeys) expect(queryClient.getQueryState([key])?.isInvalidated).toBe(false);
 
-      act(() => {
-        result.current.deleteTransfer('transfer-1');
-      });
-
-      await waitFor(() => {
-        const cached = queryClient.getQueryData<any>(listKey);
-        return cached?.transactions?.length === 0;
-      });
-
-      const cached = queryClient.getQueryData<any>(listKey);
-      expect(cached.transactions).toHaveLength(0);
-      expect(cached.total).toBe(0);
-
-      resolveDelete({ ok: true, json: async () => ({}) });
-    });
-
-    it('rolls back optimistic delete on API error', async () => {
-      const { queryClient, wrapper } = createWrapperWithClient();
-
-      const listKey = ['transfers', { skip: 0, take: 10, search: undefined, accountId: undefined }];
-      queryClient.setQueryData(listKey, {
-        transactions: [mockTransfer],
-        total: 1,
-        hasMore: false,
-      });
-
-      mockFetch
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ transactions: [], total: 0, hasMore: false }) })
-        .mockResolvedValueOnce({ ok: false, json: async () => ({ error: 'Not found' }) });
-
-      const { result } = renderHook(() => useTransfersQuery(), { wrapper });
-      await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-      await act(async () => {
-        try {
-          await result.current.deleteTransferAsync('transfer-1');
-        } catch {
-          // expected
-        }
-      });
-
-      await waitFor(() => {
-        const cached = queryClient.getQueryData<any>(listKey);
-        return cached?.transactions?.length === 1;
-      });
-
-      const cached = queryClient.getQueryData<any>(listKey);
-      expect(cached.transactions[0].id).toBe('transfer-1');
-      expect(cached.total).toBe(1);
-    });
-
-    it('does NOT touch single-transaction query keys (isListQuery guard)', async () => {
-      const { queryClient, wrapper } = createWrapperWithClient();
-
-      const singleKey = ['transfers', 'transfer-1'];
-      queryClient.setQueryData(singleKey, mockTransfer);
-
-      mockFetch
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ transactions: [], total: 0, hasMore: false }) })
-        .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
-
-      const { result } = renderHook(() => useTransfersQuery(), { wrapper });
-      await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-      await act(async () => {
-        await result.current.deleteTransferAsync('transfer-1');
-      });
-
-      const singleEntry = queryClient.getQueryData<any>(singleKey);
-      expect(singleEntry?.id).toBe('transfer-1');
-    });
-
-    it('invalidates the required query keys on success', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ transactions: [], total: 0, hasMore: false }),
-      });
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({}),
-      });
-
-      const { queryClient, wrapper } = createWrapperWithClient();
-      const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
-
-      const { result } = renderHook(() => useTransfersQuery(), { wrapper });
-      await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-      await act(async () => {
-        await result.current.deleteTransferAsync('transfer-1');
-      });
-
-      const invalidatedKeys = invalidateSpy.mock.calls.map(
-        (call) => (call[0] as any)?.queryKey
-      );
-
-      expect(invalidatedKeys).toContainEqual(['transfers']);
-      expect(invalidatedKeys).toContainEqual(['accounts']);
-      expect(invalidatedKeys).toContainEqual(['netWorth']);
-      expect(invalidatedKeys).toContainEqual(['netWorthHistory']);
-      expect(invalidatedKeys).toContainEqual(['annualSummary']);
-      expect(invalidatedKeys).toContainEqual(['expenseTransactions']);
-    });
-
-    it('throws error when delete response is not ok', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ transactions: [], total: 0, hasMore: false }),
-      });
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        json: async () => ({ error: 'Transfer not found' }),
-      });
-
-      const { result } = renderHook(() => useTransfersQuery(), {
-        wrapper: createWrapper(),
-      });
-      await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-      await expect(
-        act(async () => {
-          await result.current.deleteTransferAsync('nonexistent');
-        })
-      ).rejects.toThrow('Transfer not found');
+      await act(async () => showToast.mock.lastCall![1].onDismiss());
+      for (const key of relatedKeys) expect(queryClient.getQueryState([key])?.isInvalidated).toBe(true);
     });
   });
 
@@ -819,10 +701,8 @@ describe('useTransfersQuery', () => {
         hasMore: false,
       });
 
-      let resolveDelete!: (v: unknown) => void;
       mockFetch
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ transactions: [], total: 0, hasMore: false }) })
-        .mockImplementationOnce(() => new Promise((resolve) => { resolveDelete = resolve; }));
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ transactions: [], total: 0, hasMore: false }) });
 
       const { result } = renderHook(() => useTransfersQuery(), { wrapper });
       await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -840,7 +720,7 @@ describe('useTransfersQuery', () => {
       // Net worth regains only the fee: +15
       expect(queryClient.getQueryData<any>(netWorthKey).currentNetWorth).toBe(7315);
 
-      resolveDelete({ ok: true, json: async () => ({}) });
+      act(() => showToast.mock.lastCall![1].action.onClick());
     });
 
     it('deletes and reverses the fee when feeAmount is a Decimal string (server shape)', async () => {
@@ -848,34 +728,29 @@ describe('useTransfersQuery', () => {
       seedBalanceCaches(queryClient);
       // Server rows serialize Prisma Decimals as strings.
       queryClient.setQueryData(listKey, {
-        transactions: [{ ...mockTransfer, amount: 400, feeAmount: '15.00', feeExpenseId: 'fee-1' }],
+        transactions: [{ ...mockTransfer, id: 'decimal-fee-transfer', amount: 400, feeAmount: '15.00', feeExpenseId: 'fee-1' }],
         total: 1,
         hasMore: false,
       });
 
-      let resolveDelete!: (v: unknown) => void;
       mockFetch
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ transactions: [], total: 0, hasMore: false }) })
-        .mockImplementationOnce(() => new Promise((resolve) => { resolveDelete = resolve; }));
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ transactions: [], total: 0, hasMore: false }) });
 
       const { result } = renderHook(() => useTransfersQuery(), { wrapper });
       await waitFor(() => expect(result.current.isLoading).toBe(false));
 
       act(() => {
-        result.current.deleteTransfer('transfer-1');
+        result.current.deleteTransfer('decimal-fee-transfer');
       });
 
-      // The DELETE request must actually fire (a throw in onMutate would skip it)
-      await waitFor(() => {
-        expect(mockFetch).toHaveBeenCalledWith('/api/transfer-transactions/transfer-1', { method: 'DELETE' });
-      });
+      mockFetch.mockResolvedValueOnce({ ok: true });
+      await act(async () => showToast.mock.lastCall![1].onDismiss());
+      expect(mockFetch).toHaveBeenCalledWith('/api/transfer-transactions/decimal-fee-transfer', { method: 'DELETE', keepalive: true });
       const accounts = queryClient.getQueryData<any>(accountsKey);
       // +400 transfer + 15 fee refunded
       expect(accounts[0].currentBalance).toBe('5415.00');
       expect(accounts[1].currentBalance).toBe('1600.00');
       expect(queryClient.getQueryData<any>(netWorthKey).currentNetWorth).toBe(7315);
-
-      resolveDelete({ ok: true, json: async () => ({}) });
     });
 
     it('reverses old deltas and applies new ones on an account-move edit', async () => {
