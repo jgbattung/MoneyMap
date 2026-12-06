@@ -365,7 +365,7 @@ const EditCell = ({ row, table }: any) => {
         variant="ghost" 
         size="icon" 
         onClick={removeRow}
-        disabled={meta?.isUpdating || meta?.isDeleting}
+        disabled={meta?.isUpdating}
       >
         <IconX />
       </Button>
@@ -373,7 +373,7 @@ const EditCell = ({ row, table }: any) => {
         variant="ghost" 
         size="icon" 
         onClick={handleDeleteClick}
-        disabled={meta?.isUpdating || meta?.isDeleting}
+        disabled={meta?.isUpdating}
       >
         <Trash2 />
       </Button>
@@ -398,7 +398,7 @@ const ExpenseTable = ({ accountId }: ExpenseTableProps = {}) => {
     return () => clearTimeout(timer);
   }, [searchTerm]);
 
-  const { expenseTransactions, updateExpenseTransaction, isUpdating, deleteExpenseTransaction, isDeleting, total, totalAmount } = useExpenseTransactionsQuery({ accountId, search: debouncedSearchTerm, ...queryDates, filters });
+  const { expenseTransactions, updateExpenseTransaction, isUpdating, deleteExpenseTransaction, total, totalAmount } = useExpenseTransactionsQuery({ accountId, search: debouncedSearchTerm, ...queryDates, filters });
   const { accounts, isLoading: accountsLoading } = useAccountsQuery();
   const { cards, isLoading: cardsLoading } = useCardsQuery();
   const { budgets, isLoading: expenseTypesLoading } = useExpenseTypesQuery();
@@ -509,9 +509,6 @@ const ExpenseTable = ({ accountId }: ExpenseTableProps = {}) => {
     setTransactionToDelete(null);
     setEditedRows({});
 
-    toast.success("Expense transaction deleted successfully", {
-      duration: 5000
-    });
     deleteExpenseTransaction(idToDelete);
   };
 
@@ -540,11 +537,10 @@ const ExpenseTable = ({ accountId }: ExpenseTableProps = {}) => {
     updateExpenseTransaction,
     isUpdating,
     deleteExpenseTransaction,
-    isDeleting,
     setDeleteDialogOpen,
     setTransactionToDelete,
     budgets,
-  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateExpenseTransaction, isUpdating, deleteExpenseTransaction, isDeleting, budgets]);
+  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateExpenseTransaction, isUpdating, deleteExpenseTransaction, budgets]);
 
   const table = useReactTable({
     data: mergedData,
@@ -835,7 +831,6 @@ const ExpenseTable = ({ accountId }: ExpenseTableProps = {}) => {
         onConfirm={handleDeleteConfirm}
         title="Delete Expense Transaction"
         itemName={transactionToDelete?.name}
-        isDeleting={isDeleting}
       />
     </>
   )

@@ -132,9 +132,6 @@ const EditIncomeDrawer = ({ open, onOpenChange, className, incomeTransactionId }
     const idToDelete = incomeTransactionId;
     setDeleteDialogOpen(false);
     onOpenChange(false);
-    toast.success("Income transaction deleted successfully", {
-      duration: 5000
-    });
     deleteIncomeTransaction(idToDelete);
   }
 

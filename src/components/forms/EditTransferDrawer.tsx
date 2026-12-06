@@ -155,9 +155,6 @@ const EditTransferDrawer = ({ open, onOpenChange, className, transferId }: EditT
     const idToDelete = transferId;
     setDeleteDialogOpen(false);
     onOpenChange(false);
-    toast.success("Transfer deleted successfully", {
-      duration: 5000
-    });
     deleteTransfer(idToDelete);
   }
 

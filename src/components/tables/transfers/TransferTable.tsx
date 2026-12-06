@@ -312,7 +312,7 @@ const EditCell = ({ row, table }: any) => {
         variant="ghost" 
         size="icon" 
         onClick={handleDeleteClick}
-        disabled={meta?.isUpdating || meta?.isDeleting}
+        disabled={meta?.isUpdating}
       >
         <Trash2 />
       </Button>
@@ -337,7 +337,7 @@ const TransferTable = ({ accountId }: TransferTableProps = {}) => {
     return () => clearTimeout(timer);
   }, [searchTerm]);
 
-  const { transfers, updateTransfer, isUpdating, deleteTransfer, isDeleting, total } = useTransfersQuery({ accountId, search: debouncedSearchTerm, ...queryDates, filters });
+  const { transfers, updateTransfer, isUpdating, deleteTransfer, total } = useTransfersQuery({ accountId, search: debouncedSearchTerm, ...queryDates, filters });
   const { accounts, isLoading: accountsLoading } = useAccountsQuery({ includeCards: true });
   const { transferTypes, isLoading: transferTypesLoading } = useTransferTypesQuery();
 
@@ -451,9 +451,6 @@ const TransferTable = ({ accountId }: TransferTableProps = {}) => {
     setTransactionToDelete(null);
     setEditedRows({});
 
-    toast.success("Transfer deleted successfully", {
-      duration: 5000
-    });
     deleteTransfer(idToDelete);
   };
 
@@ -481,10 +478,9 @@ const TransferTable = ({ accountId }: TransferTableProps = {}) => {
     updateTransfer,
     isUpdating,
     deleteTransfer,
-    isDeleting,
     setDeleteDialogOpen,
     setTransactionToDelete,
-  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateTransfer, isUpdating, deleteTransfer, isDeleting]);
+  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateTransfer, isUpdating, deleteTransfer]);
 
   const table = useReactTable({
     data: mergedData,
@@ -774,7 +770,6 @@ const TransferTable = ({ accountId }: TransferTableProps = {}) => {
         onConfirm={handleDeleteConfirm}
         title="Delete Transfer Transaction"
         itemName={transactionToDelete?.name}
-        isDeleting={isDeleting}
       />
     </>
   )
