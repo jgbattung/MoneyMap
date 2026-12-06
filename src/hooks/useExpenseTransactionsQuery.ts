@@ -1,6 +1,7 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { filterPendingDeletes, scheduleUndoableDelete, usePendingDeleteIds } from "@/lib/undoable-delete";
 import { RECENT_TRANSACTION_QUERY_KEYS, type RecentTransaction } from "./useRecentTransactions";
 import {
   filtersToSearchParams,
@@ -173,16 +174,6 @@ const updateExpenseTransaction = async ({ id, ...expenseTransactionData }: { id:
   });
   if (!response.ok) throw new Error('Failed to update expense transaction');
   return response.json();
-}
-
-const deleteExpenseTransaction = async (id: string): Promise<void> => {
-  const response = await fetch(`/api/expense-transactions/${id}`, {
-    method: 'DELETE',
-  });
-  if (!response.ok) {
-    const errorData = await response.json();
-    throw new Error(errorData.error || 'Failed to delete transfer transaction')
-  }
 }
 
 export const useExpenseTransactionsQuery = (options: UseExpenseTransactionsOptions = {}) => {
@@ -466,80 +457,53 @@ export const useExpenseTransactionsQuery = (options: UseExpenseTransactionsOptio
     },
   });
 
-  const deleteExpenseTransactionMutation = useMutation({
-    mutationFn: deleteExpenseTransaction,
-    onMutate: async (deletedId: string) => {
-      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.expenseTransactions, predicate: isListQuery });
-      await queryClient.cancelQueries({ queryKey: RECENT_TRANSACTIONS_KEY });
+  const pendingDeleteIds = usePendingDeleteIds();
+  const rawRows = useMemo(() => data?.transactions ?? [], [data]);
+  const visibleRows = useMemo(
+    () => filterPendingDeletes(rawRows, pendingDeleteIds),
+    [rawRows, pendingDeleteIds],
+  );
 
-      const previousTransactions = queryClient.getQueriesData<ExpenseTransactionsResponse>({
-        queryKey: QUERY_KEYS.expenseTransactions,
-        predicate: isListQuery,
-      }).filter(([, data]) => data !== undefined);
-      const previousRecent = queryClient.getQueryData<RecentTransaction[]>(RECENT_TRANSACTIONS_KEY);
+  const deleteExpenseTransaction = useCallback(
+    (id: string) => {
+      const row = queryClient
+        .getQueriesData<ExpenseTransactionsResponse>({
+          queryKey: QUERY_KEYS.expenseTransactions,
+          predicate: isListQuery,
+        })
+        .flatMap(([, d]) => d?.transactions ?? [])
+        .find((t) => t.id === id);
 
-      queryClient.setQueriesData<ExpenseTransactionsResponse>(
-        { queryKey: QUERY_KEYS.expenseTransactions, predicate: isListQuery },
-        (old) => {
-          if (!old) return old;
-          return {
-            ...old,
-            transactions: old.transactions.filter(t => t.id !== deletedId),
-            total: Math.max(0, old.total - 1),
-          };
-        }
-      );
+      const amount = row ? parseFloat(row.amount) : NaN;
+      const hasDelta = !!row && !row.isInstallment && !Number.isNaN(amount);
 
-      queryClient.setQueryData<RecentTransaction[]>(
-        RECENT_TRANSACTIONS_KEY,
-        (old) => {
-          if (!old) return old;
-          return old.filter(t => t.id !== deletedId);
-        }
-      );
-
-      // Optimistic balance / net-worth / budget reversal (delete = +amount).
-      // The old row comes from the pre-delete list snapshots; if it is not
-      // cached anywhere, skip balance optimism — the refetch reconciles.
-      // Installment parents are excluded (server rejects them on this route).
-      const previousBalances = snapshotBalanceCaches(queryClient);
-      const deletedRow = previousTransactions
-        .flatMap(([, data]) => data?.transactions ?? [])
-        .find((t) => t.id === deletedId);
-
-      if (deletedRow && !deletedRow.isInstallment) {
-        const amount = parseFloat(deletedRow.amount);
-        if (!Number.isNaN(amount)) {
-          applyAccountDelta(queryClient, deletedRow.accountId, amount);
-          applyBudgetSpentDelta(queryClient, deletedRow.expenseTypeId, -amount, deletedRow.date);
-        }
-      }
-
-      return { previousTransactions, previousRecent, previousBalances };
-    },
-    onError: (_error, _variables, context) => {
-      if (context?.previousTransactions) {
-        context.previousTransactions.forEach(([queryKey, data]) => {
-          queryClient.setQueryData(queryKey, data);
-        });
-      }
-      if (context?.previousRecent !== undefined) {
-        queryClient.setQueryData(RECENT_TRANSACTIONS_KEY, context.previousRecent);
-      }
-      restoreBalanceCaches(queryClient, context?.previousBalances);
-      toast.error("Failed to delete expense transaction", {
-        description: "The transaction could not be deleted. Please try again.",
-        duration: 6000,
+      scheduleUndoableDelete({
+        hideIds: [id],
+        url: `/api/expense-transactions/${id}`,
+        message: "Expense deleted",
+        description: row && !Number.isNaN(amount) ? `${row.name} \u00b7 \u20b1${amount.toFixed(2)}` : undefined,
+        errorMessage: "Failed to delete expense transaction",
+        apply: () => {
+          if (!hasDelta || !row) return;
+          applyAccountDelta(queryClient, row.accountId, amount);
+          applyBudgetSpentDelta(queryClient, row.expenseTypeId, -amount, row.date);
+        },
+        revert: () => {
+          if (!hasDelta || !row) return;
+          applyAccountDelta(queryClient, row.accountId, -amount);
+          applyBudgetSpentDelta(queryClient, row.expenseTypeId, amount, row.date);
+        },
+        onSettled: () => {
+          invalidateAfterTransactionWrite(queryClient, QUERY_KEYS.expenseTransactions);
+        },
       });
     },
-    onSettled: () => {
-      invalidateAfterTransactionWrite(queryClient, QUERY_KEYS.expenseTransactions);
-    },
-  });
+    [queryClient],
+  );
 
   return {
-    expenseTransactions: data?.transactions || [],
-    total: data?.total || 0,
+    expenseTransactions: visibleRows,
+    total: Math.max(0, (data?.total || 0) - (rawRows.length - visibleRows.length)),
     totalAmount: data?.totalAmount ?? '0',
     hasMore: data?.hasMore || false,
     isLoading: isPending,
@@ -548,11 +512,9 @@ export const useExpenseTransactionsQuery = (options: UseExpenseTransactionsOptio
     createExpenseTransaction: createWithClientId,
     createExpenseTransactionAsync: createWithClientIdAsync,
     updateExpenseTransaction: updateExpenseTransactionMutation.mutateAsync,
-    deleteExpenseTransaction: deleteExpenseTransactionMutation.mutate,
-    deleteExpenseTransactionAsync: deleteExpenseTransactionMutation.mutateAsync,
+    deleteExpenseTransaction,
     isCreating: createExpenseTransactionMutation.isPending,
     isUpdating: updateExpenseTransactionMutation.isPending,
-    isDeleting: deleteExpenseTransactionMutation.isPending,
   };
 };
 
