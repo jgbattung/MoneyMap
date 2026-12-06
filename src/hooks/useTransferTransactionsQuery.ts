@@ -1,6 +1,7 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { filterPendingDeletes, scheduleUndoableDelete, usePendingDeleteIds } from "@/lib/undoable-delete";
 import { RECENT_TRANSACTION_QUERY_KEYS, type RecentTransaction } from "./useRecentTransactions";
 import {
   filtersToSearchParams,
@@ -178,16 +179,6 @@ const updateTransfer = async ({ id, ...transferData }: { id: string; [key: strin
   }
   return response.json();
 }
-
-const deleteTransfer = async (id: string): Promise<void> => {
-  const response = await fetch(`/api/transfer-transactions/${id}`, {
-    method: 'DELETE',
-  });
-  if (!response.ok) {
-    const errorData = await response.json();
-    throw new Error(errorData.error || 'Failed to delete transfer transaction');
-  }
-};
 
 export const useTransfersQuery = (options: UseTransfersOptions = {}) => {
   const { skip, take, search, startDate, endDate, accountId, filters } = options;
@@ -457,81 +448,57 @@ export const useTransfersQuery = (options: UseTransfersOptions = {}) => {
     },
   });
 
-  const deleteTransferMutation = useMutation({
-    mutationFn: deleteTransfer,
-    onMutate: async (deletedId: string) => {
-      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.transfers, predicate: isListQuery });
-      await queryClient.cancelQueries({ queryKey: RECENT_TRANSACTIONS_KEY });
+  const pendingDeleteIds = usePendingDeleteIds();
+  const rawRows = useMemo(() => data?.transactions ?? [], [data]);
+  const visibleRows = useMemo(
+    () => filterPendingDeletes(rawRows, pendingDeleteIds),
+    [rawRows, pendingDeleteIds],
+  );
 
-      const previousTransactions = queryClient.getQueriesData<TransferTransactionsResponse>({
-        queryKey: QUERY_KEYS.transfers,
-        predicate: isListQuery,
-      }).filter(([, data]) => data !== undefined);
-      const previousRecent = queryClient.getQueryData<RecentTransaction[]>(RECENT_TRANSACTIONS_KEY);
+  const deleteTransfer = useCallback(
+    (id: string) => {
+      const row = queryClient
+        .getQueriesData<TransferTransactionsResponse>({
+          queryKey: QUERY_KEYS.transfers,
+          predicate: isListQuery,
+        })
+        .flatMap(([, d]) => d?.transactions ?? [])
+        .find((t) => t.id === id);
 
-      queryClient.setQueriesData<TransferTransactionsResponse>(
-        { queryKey: QUERY_KEYS.transfers, predicate: isListQuery },
-        (old) => {
-          if (!old) return old;
-          return {
-            ...old,
-            transactions: old.transactions.filter(t => t.id !== deletedId),
-            total: Math.max(0, old.total - 1),
-          };
-        }
-      );
+      const hasDelta = !!row && !Number.isNaN(row.amount);
+      // feeAmount is a Prisma Decimal - a string in server rows.
+      const parsedFee = row?.feeAmount ? parseFloat(String(row.feeAmount)) : 0;
+      const fee = !Number.isNaN(parsedFee) && parsedFee > 0 && row?.feeExpenseId ? parsedFee : 0;
 
-      queryClient.setQueryData<RecentTransaction[]>(
-        RECENT_TRANSACTIONS_KEY,
-        (old) => {
-          if (!old) return old;
-          return old.filter(t => t.id !== deletedId);
-        }
-      );
-
-      // Optimistic balance / net-worth reversal (exact reverse of create:
-      // +amount on from, -amount on to, +fee on from). The old row comes
-      // from the pre-delete list snapshots; not cached → skip.
-      const previousBalances = snapshotBalanceCaches(queryClient);
-      const deletedRow = previousTransactions
-        .flatMap(([, data]) => data?.transactions ?? [])
-        .find((t) => t.id === deletedId);
-
-      if (deletedRow && !Number.isNaN(deletedRow.amount)) {
-        applyAccountDelta(queryClient, deletedRow.fromAccountId, deletedRow.amount);
-        applyAccountDelta(queryClient, deletedRow.toAccountId, -deletedRow.amount);
-        // feeAmount is a Prisma Decimal — a string in server rows.
-        const deletedFee = deletedRow.feeAmount ? parseFloat(String(deletedRow.feeAmount)) : 0;
-        if (!Number.isNaN(deletedFee) && deletedFee > 0 && deletedRow.feeExpenseId) {
-          applyAccountDelta(queryClient, deletedRow.fromAccountId, deletedFee);
-        }
-      }
-
-      return { previousTransactions, previousRecent, previousBalances };
-    },
-    onError: (_error, _variables, context) => {
-      if (context?.previousTransactions) {
-        context.previousTransactions.forEach(([queryKey, data]) => {
-          queryClient.setQueryData(queryKey, data);
-        });
-      }
-      if (context?.previousRecent !== undefined) {
-        queryClient.setQueryData(RECENT_TRANSACTIONS_KEY, context.previousRecent);
-      }
-      restoreBalanceCaches(queryClient, context?.previousBalances);
-      toast.error("Failed to delete transfer transaction", {
-        description: "The transaction could not be deleted. Please try again.",
-        duration: 6000,
+      scheduleUndoableDelete({
+        hideIds: row?.feeExpenseId ? [id, row.feeExpenseId] : [id],
+        url: `/api/transfer-transactions/${id}`,
+        message: "Transfer deleted",
+        description: row && hasDelta ? `${row.name} \u00b7 \u20b1${row.amount.toFixed(2)}` : undefined,
+        errorMessage: "Failed to delete transfer transaction",
+        apply: () => {
+          if (!hasDelta || !row) return;
+          applyAccountDelta(queryClient, row.fromAccountId, row.amount);
+          applyAccountDelta(queryClient, row.toAccountId, -row.amount);
+          if (fee > 0) applyAccountDelta(queryClient, row.fromAccountId, fee);
+        },
+        revert: () => {
+          if (!hasDelta || !row) return;
+          applyAccountDelta(queryClient, row.fromAccountId, -row.amount);
+          applyAccountDelta(queryClient, row.toAccountId, row.amount);
+          if (fee > 0) applyAccountDelta(queryClient, row.fromAccountId, -fee);
+        },
+        onSettled: () => {
+          invalidateAfterTransactionWrite(queryClient, QUERY_KEYS.transfers, [['expenseTransactions']]);
+        },
       });
     },
-    onSettled: () => {
-      invalidateAfterTransactionWrite(queryClient, QUERY_KEYS.transfers, [['expenseTransactions']]);
-    },
-  });
+    [queryClient],
+  );
 
   return {
-    transfers: data?.transactions || [],
-    total: data?.total || 0,
+    transfers: visibleRows,
+    total: Math.max(0, (data?.total || 0) - (rawRows.length - visibleRows.length)),
     hasMore: data?.hasMore || false,
     isLoading: isPending,
     isFetchingMore: isFetching && isPlaceholderData,
@@ -539,11 +506,9 @@ export const useTransfersQuery = (options: UseTransfersOptions = {}) => {
     createTransfer: createWithClientId,
     createTransferAsync: createWithClientIdAsync,
     updateTransfer: updateTransferMutation.mutateAsync,
-    deleteTransfer: deleteTransferMutation.mutate,
-    deleteTransferAsync: deleteTransferMutation.mutateAsync,
+    deleteTransfer,
     isCreating: createTransferMutation.isPending,
     isUpdating: updateTransferMutation.isPending,
-    isDeleting: deleteTransferMutation.isPending,
   };
 }
 
