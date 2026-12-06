@@ -35,6 +35,10 @@ Credit-card statement recalculation must never block the response. After the `$t
 - Creating an installment also creates the "Payment 1/N" child (`isInstallment: false`, `isSystemGenerated: true`, `parentInstallmentId`) in the same `$transaction` - but only when `installmentStartDate <= today`. Subsequent payments come from the daily cron.
 - `/api/cron/*` routes authenticate with `Authorization: Bearer CRON_SECRET` and are hit by GitHub Actions workflows daily (installments 00:00 UTC, statements 04:00 UTC).
 
+## Bulk edits
+
+`PATCH /api/transactions/bulk` applies one non-balance action (`addTags`, `removeTags`, `setCategory`, `setDate`) to up to 50 rows of one kind (expense/income/transfer) in a single `db.$transaction`, with `userId` on every `where`. It rejects installment parents and system-generated rows, and never touches balances. Statement recalculation runs in `after()` only for `setDate` (old date captured before the write; a transfer's fee expense date moves with it).
+
 ## Queries
 
 - Pagination: `skip`/`take` with `take` capped (100 on transaction lists, 50 on report endpoints). Fetch `take + 1` to compute `hasMore`. The event-ledger route merges expense + income by fetching `skip + take + 1` from each table, merging date-desc, slicing.

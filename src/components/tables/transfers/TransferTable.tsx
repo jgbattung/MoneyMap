@@ -22,10 +22,13 @@ import type { DatePreset } from '@/lib/transaction-filters';
 import { useAccountsQuery } from '@/hooks/useAccountsQuery';
 import { useEditableTable } from '@/hooks/useEditableTable';
 import { IconCheck, IconEdit, IconX } from '@tabler/icons-react';
-import { createColumnHelper, flexRender, getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
+import { createColumnHelper, type Row, flexRender, getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import { ChevronDownIcon, ChevronLeft, ChevronRight, SearchIcon, SearchX, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BulkActionBar } from '@/components/transactions/bulk/BulkActionBar';
+import { createSelectColumn } from '@/components/transactions/bulk/selectColumn';
+import { useRowSelection } from '@/hooks/useRowSelection';
 import { toast } from 'sonner';
 import { TransferTransaction, useTransfersQuery } from '@/hooks/useTransferTransactionsQuery';
 import { useTransferTypesQuery } from '@/hooks/useTransferTypesQuery';
@@ -370,6 +373,7 @@ const TransferTable = ({ accountId }: TransferTableProps = {}) => {
   );
 
   const columns = useMemo(() => [
+    createSelectColumn<TransferTransaction>(),
     columnHelper.accessor("date", {
       header: "Date",
       cell: CellContent,
@@ -453,8 +457,22 @@ const TransferTable = ({ accountId }: TransferTableProps = {}) => {
     deleteTransfer(idToDelete);
   };
 
+  const selection = useRowSelection();
+  const bulkMeta = useMemo(() => ({
+    isSelected: selection.isSelected,
+    toggle: selection.toggle,
+    setAll: selection.setAll,
+    clear: selection.clear,
+    getDisabledReason: (row: Row<TransferTransaction>) => {
+      if (editedRows[row.id]) return "Finish editing this row first";
+      return null;
+    },
+  }), [selection.isSelected, selection.toggle, selection.setAll, selection.clear, editedRows]);
+  const anyRowEditing = Object.values(editedRows).some(Boolean);
+
   // Memoize the table meta object
   const tableMeta = useMemo(() => ({
+    bulk: bulkMeta,
     editedRows,
     setEditedRows,
     updateData,
@@ -466,7 +484,7 @@ const TransferTable = ({ accountId }: TransferTableProps = {}) => {
     isDeleting,
     setDeleteDialogOpen,
     setTransactionToDelete,
-  }), [editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateTransfer, isUpdating, deleteTransfer, isDeleting]);
+  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateTransfer, isUpdating, deleteTransfer, isDeleting]);
 
   const table = useReactTable({
     data: mergedData,
@@ -490,6 +508,15 @@ const TransferTable = ({ accountId }: TransferTableProps = {}) => {
       table.setPageIndex(pageCount - 1);
     }
   }, [mergedData.length, table]);
+
+  // Selection never survives a page, filter, or search change.
+  const pageIndex = table.getState().pagination.pageIndex;
+  const pageSize = table.getState().pagination.pageSize;
+  const filtersKey = JSON.stringify(filters);
+  const clearSelection = selection.clear;
+  useEffect(() => {
+    clearSelection();
+  }, [pageIndex, pageSize, debouncedSearchTerm, preset, filtersKey, accountId, clearSelection]);
 
   const isLoadingData = accountsLoading || transferTypesLoading;
 
@@ -609,6 +636,17 @@ const TransferTable = ({ accountId }: TransferTableProps = {}) => {
         />
         {(isActive || debouncedSearchTerm) && (
           <FilterSummary kind="transfer" total={total} />
+        )}
+
+        {selection.count > 0 && (
+          <BulkActionBar
+            kind="transfer"
+            variant="desktop"
+            selectedIds={selection.selectedIds}
+            onClear={selection.clear}
+            onSuccess={selection.clear}
+            disabled={anyRowEditing}
+          />
         )}
 
         {/* Table */}

@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useState } from 'react'
+import { useSelectableCard, type SelectableCardProps } from '@/components/transactions/bulk/useSelectableCard'
 import { format } from 'date-fns'
 import { Icons } from '../icons'
 import { Badge } from '../ui/badge'
@@ -8,7 +9,7 @@ import { ChevronDownIcon } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { MOTION_DURATION } from '@/lib/motion'
 
-interface ExpenseCardProps {
+interface ExpenseCardProps extends SelectableCardProps {
   id: string;
   name: string;
   amount: string;
@@ -49,6 +50,7 @@ const ExpenseCard = ({
   monthlyAmount,
   tags,
   onClick,
+  ...selectionProps
 }: ExpenseCardProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -78,11 +80,14 @@ const ExpenseCard = ({
     setIsExpanded(!isExpanded);
   };
 
+  const { rootProps, selectionClassName, indicator } = useSelectableCard(selectionProps, onClick);
+
   return (
     <div
-      className='money-map-card-interactive flex flex-col gap-3 cursor-pointer'
-      onClick={onClick}
+      className={`money-map-card-interactive flex flex-col gap-3 cursor-pointer${selectionClassName}`}
+      {...rootProps}
     >
+      {indicator}
       <div className='flex items-center gap-2'>
         <div className='p-2 bg-primary/10 rounded-lg'>
           <Icons.addExpense size={20} className='text-primary' />

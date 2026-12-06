@@ -13,6 +13,9 @@ import ExpenseTable from "@/components/tables/expenses/ExpenseTable";
 import InstallmentsTabContent from "@/components/installments/InstallmentsTabContent";
 import { Button } from "@/components/ui/button";
 import { MobileFilterBar } from "@/components/transactions/filters/MobileFilterBar";
+import { BulkActionBar } from "@/components/transactions/bulk/BulkActionBar";
+import { MobileSelectionHeader } from "@/components/transactions/bulk/MobileSelectionHeader";
+import { useRowSelection } from "@/hooks/useRowSelection";
 import { useTransactionFilters } from "@/hooks/useTransactionFilters";
 import { useExpenseFilterOptions } from "@/hooks/useTransactionFilterOptions";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -31,6 +34,8 @@ const Expenses = () => {
   const filterState = useTransactionFilters();
   const { preset, filters, queryDates, isActive } = filterState;
   const filterOptions = useExpenseFilterOptions();
+  const selection = useRowSelection();
+  const clearSelection = selection.clear;
 
   // Pass search, date range and filters to the hook
   const { expenseTransactions, hasMore, isLoading, isFetchingMore, error, total, totalAmount } = useExpenseTransactionsQuery({
@@ -61,6 +66,11 @@ const Expenses = () => {
   useEffect(() => {
     setDisplayCount(ITEMS_PER_LOAD);
   }, [debouncedSearchTerm, preset, filters]);
+
+  // Leave selection mode when the search or filters change
+  useEffect(() => {
+    clearSelection();
+  }, [debouncedSearchTerm, preset, filters, clearSelection]);
 
   const handleExpenseClick = (expenseId: string) => {
     setSelectedExpenseId(expenseId);
@@ -183,7 +193,23 @@ const Expenses = () => {
                   </div>
                 ) : (
                   <>
-                    {expenseTransactions.map((expense) => (
+                    {selection.selectionMode && (
+                <>
+                  <MobileSelectionHeader
+                    count={selection.count}
+                    onSelectAll={() => selection.setAll(expenseTransactions.filter((expense) => !expense.isInstallment && !expense.isSystemGenerated).map((expense) => expense.id))}
+                    onDone={selection.clear}
+                  />
+                  <BulkActionBar
+                    kind="expense"
+                    variant="mobile"
+                    selectedIds={selection.selectedIds}
+                    onClear={selection.clear}
+                    onSuccess={selection.clear}
+                  />
+                </>
+              )}
+              {expenseTransactions.map((expense) => (
                       <ExpenseCard
                         key={expense.id}
                         id={expense.id}
@@ -207,6 +233,11 @@ const Expenses = () => {
                         monthlyAmount={expense.monthlyAmount}
                         tags={expense.tags}
                         onClick={() => handleExpenseClick(expense.id)}
+                  selectionMode={selection.selectionMode}
+                  selected={selection.isSelected(expense.id)}
+                  selectable={!expense.isInstallment && !expense.isSystemGenerated}
+                  onLongPress={() => selection.enterSelectionMode(expense.id)}
+                  onToggleSelect={() => selection.toggle(expense.id)}
                       />
                     ))}
 

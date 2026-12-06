@@ -1,12 +1,13 @@
 "use client"
 
 import React from 'react'
+import { useSelectableCard, type SelectableCardProps } from '@/components/transactions/bulk/useSelectableCard'
 import { format } from 'date-fns'
 import { Icons } from '../icons'
 import { ArrowRight } from 'lucide-react'
 import { Badge } from '../ui/badge'
 
-type TransferCardProps = {
+type TransferCardProps = SelectableCardProps & {
   id: string;
   name: string;
   amount: number;
@@ -36,17 +37,21 @@ const TransferCard = ({
   transferType,
   tags,
   onClick,
+  ...selectionProps
 }: TransferCardProps) => {
   const formattedAmount = amount.toLocaleString('en-PH', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   });
 
+  const { rootProps, selectionClassName, indicator } = useSelectableCard(selectionProps, onClick);
+
   return (
     <div
-      className='money-map-card-interactive flex flex-col gap-3 cursor-pointer'
-      onClick={onClick}
+      className={`money-map-card-interactive flex flex-col gap-3 cursor-pointer${selectionClassName}`}
+      {...rootProps}
     >
+      {indicator}
       <div className='flex flex-col gap-1'>
         <div className='flex items-center gap-2'>
           <div className='p-2 bg-primary/10 rounded-lg'>
