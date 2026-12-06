@@ -21,6 +21,7 @@ interface Entry {
   state: State;
   timer: ReturnType<typeof setTimeout> | undefined;
   toastId: string | number | undefined;
+  ownIds: string[];
 }
 
 const EMPTY: ReadonlySet<string> = new Set();
@@ -53,17 +54,21 @@ function subscribe(listener: () => void) {
   };
 }
 
-function undo(entry: Entry) {
+function cancel(entry: Entry, reconcile: boolean) {
   if (entry.state !== "pending") return;
   entry.state = "undone";
   clearTimeout(entry.timer);
   entries.delete(entry);
-  unhide(entry.d.hideIds);
+  unhide(entry.ownIds);
   entry.d.revert();
   // Skipped while other deletes are pending: a refetch would drop their optimistic
   // deltas, and the last one to settle reconciles.
-  if (entries.size === 0) entry.d.onSettled();
+  if (reconcile && entries.size === 0) entry.d.onSettled();
   toast.dismiss(entry.toastId);
+}
+
+function undo(entry: Entry) {
+  cancel(entry, true);
 }
 
 function commit(entry: Entry) {
@@ -76,7 +81,7 @@ function commit(entry: Entry) {
 
   const fail = () => {
     entry.state = "failed";
-    unhide(d.hideIds);
+    unhide(entry.ownIds);
     d.revert();
     toast.error(d.errorMessage, {
       description: "It has been restored. Please try again.",
@@ -107,7 +112,19 @@ function registerPagehide() {
 
 export function scheduleUndoableDelete(d: UndoableDelete): void {
   registerPagehide();
-  const entry: Entry = { d, state: "pending", timer: undefined, toastId: undefined };
+  // A delete covering every id of a pending one supersedes it: the server delete
+  // of the covering row already removes the rest, so the covered request is never sent.
+  const covering = new Set(d.hideIds);
+  Array.from(entries).forEach((e) => {
+    if (e.d.hideIds.every((id) => covering.has(id))) cancel(e, false);
+  });
+  const entry: Entry = {
+    d,
+    state: "pending",
+    timer: undefined,
+    toastId: undefined,
+    ownIds: d.hideIds.filter((id) => !hidden.has(id)),
+  };
   entries.add(entry);
   hide(d.hideIds);
   d.apply();

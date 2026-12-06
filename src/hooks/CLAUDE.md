@@ -22,6 +22,7 @@ Loaded when working in `src/hooks/`. One hook per domain; list query keys are `[
 - List hooks never edit caches to remove the row. They filter returned rows with `usePendingDeleteIds` + `filterPendingDeletes` and adjust `total` by the hidden count.
 - Balance optimism is an `apply`/`revert` pair of exact inverse deltas via the `optimisticBalances.ts` helpers, never a snapshot restore (concurrent deletes would clobber each other).
 - `onSettled` calls `invalidateAfterTransactionWrite`. It runs after commit, after failure, and after an Undo that leaves no other delete pending.
+- A delete whose ids cover a pending delete's ids supersedes it (the covered toast closes and its delete is never sent). Undo or failure only re-shows ids the entry itself hid.
 
 ## Rules
 
