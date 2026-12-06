@@ -5,16 +5,17 @@ import { scheduleUndoableDelete, usePendingDeleteIds } from './undoable-delete';
 const showToast = vi.hoisted(() => vi.fn<[
   string, { action: { label: string; onClick: () => void }; onDismiss: () => void }
 ], number>());
+const dismissToast = vi.hoisted(() => vi.fn());
 const errorToast = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({
-  toast: Object.assign(showToast, { dismiss: vi.fn(), error: errorToast }),
+  toast: Object.assign(showToast, { dismiss: dismissToast, error: errorToast }),
 }));
 
 const request = vi.fn();
 
-function schedule(id: string, onSettled = () => {}, account = { balance: 100 }) {
+function schedule(id: string, onSettled = () => {}, account = { balance: 100 }, hideIds = [id]) {
   act(() => scheduleUndoableDelete({
-    hideIds: [id],
+    hideIds,
     url: '/transactions/' + id,
     message: 'Expense deleted',
     errorMessage: 'Delete failed',
@@ -90,6 +91,57 @@ describe('undoable delete', () => {
     expect(errorToast).toHaveBeenCalledWith('Delete failed', expect.objectContaining({
       description: 'It has been restored. Please try again.',
     }));
+  });
+
+  it.each(['Undo', 'expiry'])('supersedes the fee delete through transfer %s', async (outcome) => {
+    const { result } = renderHook(usePendingDeleteIds);
+    const feeId = 'covered-fee-' + outcome;
+    const transferId = 'covering-transfer-' + outcome;
+    const account = { balance: 100 };
+    showToast.mockReturnValueOnce(11).mockReturnValueOnce(12);
+    const fee = schedule(feeId, undefined, account);
+    const transfer = schedule(transferId, undefined, account, [transferId, feeId]);
+    expect(dismissToast.mock.calls).toEqual([[11]]);
+    act(() => fee.toast.action.onClick());
+    expect(account.balance).toBe(125);
+    expect(result.current.has(feeId)).toBe(true);
+    expect(result.current.has(transferId)).toBe(true);
+
+    if (outcome === 'Undo') act(() => transfer.toast.action.onClick());
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    if (outcome === 'Undo') {
+      expect(account.balance).toBe(100);
+      expect(result.current.has(feeId)).toBe(false);
+      expect(result.current.has(transferId)).toBe(false);
+      expect(request.mock.calls).toEqual([]);
+    } else {
+      expect(request.mock.calls).toEqual([['/transactions/' + transferId, { method: 'DELETE', keepalive: true }]]);
+    }
+  });
+
+  it.each([
+    ['transfer', 'Undo'], ['transfer', 'failure'],
+    ['fee', 'Undo'], ['fee', 'failure'],
+  ])('keeps the shared fee hidden after %s %s while the other delete is pending', async (which, outcome) => {
+    const { result } = renderHook(usePendingDeleteIds);
+    const feeId = 'overlapping-fee';
+    const transferId = 'overlapping-transfer';
+    const transfer = schedule(transferId, undefined, undefined, [transferId, feeId]);
+    const fee = schedule(feeId);
+    const selected = which === 'transfer' ? transfer : fee;
+    const remaining = which === 'transfer' ? fee : transfer;
+    try {
+      if (outcome === 'Undo') act(() => selected.toast.action.onClick());
+      else {
+        request.mockResolvedValueOnce({ ok: false });
+        await act(async () => { selected.toast.onDismiss(); });
+      }
+      expect(result.current.has(transferId)).toBe(which === 'fee');
+      expect(result.current.has(feeId)).toBe(true);
+    } finally {
+      act(() => remaining.toast.action.onClick());
+    }
+    expect(result.current.has(feeId)).toBe(false);
   });
 
   it('commits on dismissal and flushes every remaining delete once on pagehide', async () => {
