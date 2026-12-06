@@ -12,8 +12,7 @@ vi.mock('sonner', () => ({
 
 const request = vi.fn();
 
-function schedule(id: string) {
-  const account = { balance: 100 };
+function schedule(id: string, onSettled = () => {}, account = { balance: 100 }) {
   act(() => scheduleUndoableDelete({
     hideIds: [id],
     url: '/transactions/' + id,
@@ -21,7 +20,7 @@ function schedule(id: string) {
     errorMessage: 'Delete failed',
     apply: () => { account.balance += 25; },
     revert: () => { account.balance -= 25; },
-    onSettled: () => {},
+    onSettled,
   }));
   return { account, toast: showToast.mock.lastCall![1] };
 }
@@ -61,6 +60,20 @@ describe('undoable delete', () => {
     expect(result.current.has('retained')).toBe(true);
     await vi.advanceTimersByTimeAsync(5000);
     expect(request.mock.calls).toEqual([['/transactions/retained', { method: 'DELETE', keepalive: true }]]);
+  });
+
+  it('reconciles a refreshed balance only after the last pending Undo', () => {
+    const account = { balance: 100 };
+    const reconcile = vi.fn(() => { account.balance = 100; });
+    const first = schedule('first-undo', reconcile, account);
+    const last = schedule('last-undo', reconcile, account);
+    act(() => first.toast.action.onClick());
+    expect(account.balance).toBe(125);
+    // A refetch during the second expense's undo window returns the server balance.
+    account.balance = 100;
+    act(() => last.toast.action.onClick());
+    expect(account.balance).toBe(100);
+    expect(reconcile).toHaveBeenCalledTimes(1);
   });
 
   it.each(['HTTP error', 'network error'])('restores the row and balance on %s after expiry', async (failure) => {

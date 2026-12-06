@@ -5,6 +5,7 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import { useTransfersQuery, useTransferQuery } from './useTransferTransactionsQuery';
+import { useExpenseTransactionsQuery } from './useExpenseTransactionsQuery';
 import { EMPTY_FILTERS } from '@/lib/transaction-filters';
 
 // Mock global fetch
@@ -692,35 +693,37 @@ describe('useTransfersQuery', () => {
       expect(queryClient.getQueryData<any>(netWorthKey).currentNetWorth).toBe(7300);
     });
 
-    it('reverses both balances and the fee on delete', async () => {
+    it.each(['list', 'detail'])('hides the fee and reverses both balances when deleting from the %s cache', async (source) => {
       const { queryClient, wrapper } = createWrapperWithClient();
       seedBalanceCaches(queryClient);
-      queryClient.setQueryData(listKey, {
-        transactions: [{ ...mockTransfer, amount: 400, feeAmount: 15, feeExpenseId: 'fee-1' }],
-        total: 1,
-        hasMore: false,
-      });
+      const transfer = { ...mockTransfer, id: 'fee-transfer', amount: 400, feeAmount: 15, feeExpenseId: 'linked-fee' };
+      if (source === 'list') {
+        queryClient.setQueryData(listKey, { transactions: [transfer], total: 1, hasMore: false });
+      } else {
+        queryClient.setQueryData(['transfers', transfer.id], transfer);
+      }
 
-      mockFetch
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ transactions: [], total: 0, hasMore: false }) });
+      const feeRows = [{ id: transfer.feeExpenseId }, { id: 'unrelated-expense' }];
+      queryClient.setQueryData(['expenseTransactions', {}], { transactions: feeRows, total: 2, hasMore: false });
+      // The transfer list is still loading when the drawer initiates deletion.
+      mockFetch.mockImplementation(() => new Promise(() => {}));
+      const { result } = renderHook(() => ({
+        transfers: useTransfersQuery(),
+        expenses: useExpenseTransactionsQuery().expenseTransactions,
+      }), { wrapper });
+      expect(result.current.expenses).toEqual(feeRows);
 
-      const { result } = renderHook(() => useTransfersQuery(), { wrapper });
-      await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-      act(() => {
-        result.current.deleteTransfer('transfer-1');
-      });
-
-      await waitFor(() => {
+      act(() => result.current.transfers.deleteTransfer(transfer.id));
+      try {
+        expect(result.current.expenses).toEqual([feeRows[1]]);
         const accounts = queryClient.getQueryData<any>(accountsKey);
-        // +400 transfer + 15 fee refunded
         expect(accounts[0].currentBalance).toBe('5415.00');
-      });
-      expect(queryClient.getQueryData<any>(accountsKey)[1].currentBalance).toBe('1600.00');
-      // Net worth regains only the fee: +15
-      expect(queryClient.getQueryData<any>(netWorthKey).currentNetWorth).toBe(7315);
-
-      act(() => showToast.mock.lastCall![1].action.onClick());
+        expect(accounts[1].currentBalance).toBe('1600.00');
+        expect(queryClient.getQueryData<any>(netWorthKey).currentNetWorth).toBe(7315);
+      } finally {
+        act(() => showToast.mock.lastCall![1].action.onClick());
+      }
+      expect(result.current.expenses).toEqual(feeRows);
     });
 
     it('deletes and reverses the fee when feeAmount is a Decimal string (server shape)', async () => {
