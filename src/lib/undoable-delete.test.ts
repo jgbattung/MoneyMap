@@ -144,6 +144,19 @@ describe('undoable delete', () => {
     expect(result.current.has(feeId)).toBe(false);
   });
 
+  it('keeps a committed fee hidden after its transfer delete is undone', async () => {
+    const { result } = renderHook(usePendingDeleteIds);
+    const feeId = 'committed-fee';
+    const transferId = 'transfer-of-committed-fee';
+    const fee = schedule(feeId);
+    await act(async () => { fee.toast.onDismiss(); });
+    expect(request.mock.calls).toEqual([['/transactions/' + feeId, { method: 'DELETE', keepalive: true }]]);
+    const transfer = schedule(transferId, undefined, undefined, [transferId, feeId]);
+    act(() => transfer.toast.action.onClick());
+    expect(result.current.has(transferId)).toBe(false);
+    expect(result.current.has(feeId)).toBe(true);
+  });
+
   it('commits on dismissal and flushes every remaining delete once on pagehide', async () => {
     const first = schedule('dismissed');
     schedule('leaving-a');
