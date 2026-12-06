@@ -282,7 +282,7 @@ const EditCell = ({ row, table }: any) => {
         variant="ghost" 
         size="icon" 
         onClick={saveRow}
-        disabled={meta?.isUpdating || meta?.isDeleting}
+        disabled={meta?.isUpdating}
       >
         {meta?.isUpdating ? (
           <Spinner className="h-4 w-4" />
@@ -294,7 +294,7 @@ const EditCell = ({ row, table }: any) => {
         variant="ghost" 
         size="icon" 
         onClick={removeRow}
-        disabled={meta?.isUpdating || meta?.isDeleting}
+        disabled={meta?.isUpdating}
       >
         <IconX />
       </Button>
@@ -302,7 +302,7 @@ const EditCell = ({ row, table }: any) => {
         variant="ghost" 
         size="icon" 
         onClick={handleDeleteClick}
-        disabled={meta?.isUpdating || meta?.isDeleting}
+        disabled={meta?.isUpdating}
       >
         <Trash2 />
       </Button>
@@ -327,7 +327,7 @@ const IncomeTable = ({ accountId }: IncomeTableProps = {}) => {
     return () => clearTimeout(timer);
   }, [searchTerm]);
 
-  const { incomeTransactions, updateIncomeTransaction, isUpdating, deleteIncomeTransaction, isDeleting, total, totalAmount } = useIncomeTransactionsQuery({ accountId, search: debouncedSearchTerm, ...queryDates, filters });
+  const { incomeTransactions, updateIncomeTransaction, isUpdating, deleteIncomeTransaction, total, totalAmount } = useIncomeTransactionsQuery({ accountId, search: debouncedSearchTerm, ...queryDates, filters });
   const { accounts, isLoading: accountsLoading } = useAccountsQuery({ includeCards: true });
   const { incomeTypes, isLoading: incomeTypesLoading } = useIncomeTypesQuery();
 
@@ -427,9 +427,6 @@ const IncomeTable = ({ accountId }: IncomeTableProps = {}) => {
     setTransactionToDelete(null);
     setEditedRows({});
 
-    toast.success("Income transaction deleted successfully", {
-      duration: 5000
-    });
     deleteIncomeTransaction(idToDelete);
   };
 
@@ -457,10 +454,9 @@ const IncomeTable = ({ accountId }: IncomeTableProps = {}) => {
     updateIncomeTransaction,
     isUpdating,
     deleteIncomeTransaction,
-    isDeleting,
     setDeleteDialogOpen,
     setTransactionToDelete,
-  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateIncomeTransaction, isUpdating, deleteIncomeTransaction, isDeleting]);
+  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateIncomeTransaction, isUpdating, deleteIncomeTransaction]);
 
   const table = useReactTable({
     data: mergedData,
@@ -751,7 +747,6 @@ const IncomeTable = ({ accountId }: IncomeTableProps = {}) => {
         onConfirm={handleDeleteConfirm}
         title="Delete Income Transaction"
         itemName={transactionToDelete?.name}
-        isDeleting={isDeleting}
       />
     </>
   )

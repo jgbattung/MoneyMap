@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { filterPendingDeletes, usePendingDeleteIds } from '@/lib/undoable-delete';
 
 export type TransactionType = 'EXPENSE' | 'INCOME' | 'TRANSFER';
 
@@ -33,7 +35,7 @@ const fetchRecentTransactions = async (): Promise<RecentTransaction[]> => {
 
 export const useRecentTransactions = () => {
   const {
-    data: transactions = [],
+    data: allTransactions = [],
     isPending,
     error,
   } = useQuery({
@@ -41,6 +43,12 @@ export const useRecentTransactions = () => {
     queryFn: fetchRecentTransactions,
     staleTime: 1 * 60 * 1000,
   });
+
+  const pendingDeleteIds = usePendingDeleteIds();
+  const transactions = useMemo(
+    () => filterPendingDeletes(allTransactions, pendingDeleteIds),
+    [allTransactions, pendingDeleteIds],
+  );
 
   return {
     transactions,

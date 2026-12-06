@@ -172,9 +172,6 @@ const EditExpenseDrawer = ({ open, onOpenChange, expenseId }: EditExpenseDrawerP
     const idToDelete = expenseId;
     setDeleteDialogOpen(false);
     onOpenChange(false);
-    toast.success("Expense transaction deleted successfully", {
-      duration: 5000
-    });
     deleteExpenseTransaction(idToDelete);
   }
 
