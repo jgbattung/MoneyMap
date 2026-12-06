@@ -21,7 +21,6 @@ interface Entry {
   state: State;
   timer: ReturnType<typeof setTimeout> | undefined;
   toastId: string | number | undefined;
-  ownIds: string[];
 }
 
 const EMPTY: ReadonlySet<string> = new Set();
@@ -35,16 +34,20 @@ function emit(next: ReadonlySet<string>) {
   listeners.forEach((l) => l());
 }
 
-function hide(ids: string[]) {
-  const next = new Set(hidden);
-  ids.forEach((id) => next.add(id));
-  emit(next);
+const claims = new Map<string, number>();
+
+function claim(ids: string[]) {
+  ids.forEach((id) => claims.set(id, (claims.get(id) ?? 0) + 1));
+  emit(new Set(claims.keys()));
 }
 
-function unhide(ids: string[]) {
-  const next = new Set(hidden);
-  ids.forEach((id) => next.delete(id));
-  emit(next);
+function release(ids: string[]) {
+  ids.forEach((id) => {
+    const n = (claims.get(id) ?? 0) - 1;
+    if (n > 0) claims.set(id, n);
+    else claims.delete(id);
+  });
+  emit(new Set(claims.keys()));
 }
 
 function subscribe(listener: () => void) {
@@ -59,7 +62,7 @@ function cancel(entry: Entry, reconcile: boolean) {
   entry.state = "undone";
   clearTimeout(entry.timer);
   entries.delete(entry);
-  unhide(entry.ownIds);
+  release(entry.d.hideIds);
   entry.d.revert();
   // Skipped while other deletes are pending: a refetch would drop their optimistic
   // deltas, and the last one to settle reconciles.
@@ -81,7 +84,7 @@ function commit(entry: Entry) {
 
   const fail = () => {
     entry.state = "failed";
-    unhide(entry.ownIds);
+    release(entry.d.hideIds);
     d.revert();
     toast.error(d.errorMessage, {
       description: "It has been restored. Please try again.",
@@ -112,21 +115,21 @@ function registerPagehide() {
 
 export function scheduleUndoableDelete(d: UndoableDelete): void {
   registerPagehide();
-  // A delete covering every id of a pending one supersedes it: the server delete
-  // of the covering row already removes the rest, so the covered request is never sent.
-  const covering = new Set(d.hideIds);
-  Array.from(entries).forEach((e) => {
-    if (e.d.hideIds.every((id) => covering.has(id))) cancel(e, false);
-  });
   const entry: Entry = {
     d,
     state: "pending",
     timer: undefined,
     toastId: undefined,
-    ownIds: d.hideIds.filter((id) => !hidden.has(id)),
   };
   entries.add(entry);
-  hide(d.hideIds);
+  claim(d.hideIds);
+  // A delete covering every id of a pending one supersedes it: the server delete
+  // of the covering row already removes the rest, so the covered request is never sent.
+  // The new entry claims first so a covered id never drops to zero claims.
+  const covering = new Set(d.hideIds);
+  Array.from(entries).forEach((e) => {
+    if (e !== entry && e.d.hideIds.every((id) => covering.has(id))) cancel(e, false);
+  });
   d.apply();
   entry.toastId = toast(d.message, {
     description: d.description,
