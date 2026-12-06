@@ -60,6 +60,9 @@ function undo(entry: Entry) {
   entries.delete(entry);
   unhide(entry.d.hideIds);
   entry.d.revert();
+  // Skipped while other deletes are pending: a refetch would drop their optimistic
+  // deltas, and the last one to settle reconciles.
+  if (entries.size === 0) entry.d.onSettled();
   toast.dismiss(entry.toastId);
 }
 
