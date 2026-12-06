@@ -457,13 +457,14 @@ export const useTransfersQuery = (options: UseTransfersOptions = {}) => {
 
   const deleteTransfer = useCallback(
     (id: string) => {
-      const row = queryClient
+      const listRow = queryClient
         .getQueriesData<TransferTransactionsResponse>({
           queryKey: QUERY_KEYS.transfers,
           predicate: isListQuery,
         })
         .flatMap(([, d]) => d?.transactions ?? [])
         .find((t) => t.id === id);
+      const row = listRow ?? queryClient.getQueryData<TransferTransaction>(QUERY_KEYS.transfer(id));
 
       const hasDelta = !!row && !Number.isNaN(row.amount);
       // feeAmount is a Prisma Decimal - a string in server rows.
