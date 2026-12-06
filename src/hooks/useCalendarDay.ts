@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { filterPendingDeletes, usePendingDeleteIds } from '@/lib/undoable-delete';
 import { CalendarDayResponse } from '@/types/calendar';
 
 async function fetchCalendarDay(date: string): Promise<CalendarDayResponse> {
@@ -20,8 +22,14 @@ export const useCalendarDay = (date: string | null) => {
     refetchOnWindowFocus: false,
   });
 
+  const pendingDeleteIds = usePendingDeleteIds();
+  const visibleData = useMemo(
+    () => (data ? { ...data, transactions: filterPendingDeletes(data.transactions, pendingDeleteIds) } : data),
+    [data, pendingDeleteIds],
+  );
+
   return {
-    data,
+    data: visibleData,
     isLoading,
     error: error ? (error as Error).message : null,
   };
