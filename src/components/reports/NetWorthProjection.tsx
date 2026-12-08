@@ -187,7 +187,12 @@ const NetWorthProjection = ({ actual, projected, pace, target }: NetWorthProject
         <p className='flex flex-wrap items-center gap-x-1 text-xs md:text-sm text-muted-foreground'>
           <span className={`flex items-center gap-1 text-numeric font-medium ${paceTone}`}>
             <PaceIcon className='h-3.5 w-3.5' aria-hidden='true' />
-            {paceSign}₱{Math.abs(pace.amount).toLocaleString('en-PH', { maximumFractionDigits: 0 })}/mo
+            {paceSign}₱{Math.abs(pace.amount).toLocaleString(
+              'en-PH',
+              Math.abs(pace.amount) > 0 && Math.abs(pace.amount) < 1
+                ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+                : { maximumFractionDigits: 0 },
+            )}/mo
           </span>
           <span>
             · average of the last {pace.months} full months ({formatRange(pace.fromMonth, pace.toMonth)}) ·
