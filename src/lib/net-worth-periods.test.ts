@@ -267,6 +267,28 @@ describe('projectTargetDate', () => {
     expect(result.kind).toBe('met');
   });
 
+  it('reaches the exact centavo target in two months', () => {
+    expect(projectTargetDate(10_000.10, 399_999.80, 420_000)).toMatchObject({
+      kind: 'on-pace',
+      monthsOut: 2,
+    });
+  });
+
+  it('gives a date at 1200 months and reports the next month as beyond the horizon', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 8, 12));
+      expect(projectTargetDate(1, 100, 1300)).toEqual({
+        kind: 'on-pace',
+        monthsOut: 1200,
+        date: new Date(2126, 11, 1),
+      });
+      expect(projectTargetDate(1, 100, 1301)).toEqual({ kind: 'beyond-horizon' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('estimates the calendar month reached at the given pace, rounding up partial months', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
