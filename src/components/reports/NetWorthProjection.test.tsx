@@ -33,6 +33,22 @@ describe('NetWorthProjection', () => {
     expect(screen.getAllByText('by Mar 2027')).toHaveLength(1);
   });
 
+  it.each([
+    [0.1, '+₱0.10/mo'],
+    [-0.1, '-₱0.10/mo'],
+    [1, '+₱1/mo'],
+    [1.75, '+₱2/mo'],
+  ] as const)('displays a monthly pace of %s as %s', (amount, caption) => {
+    render(<NetWorthProjection
+      actual={actual}
+      projected={[{ month: 'Jan 2027', netWorth: actual[0].netWorth + amount }]}
+      pace={{ amount, months: 3, fromMonth: 'Sep 2026', toMonth: 'Nov 2026' }}
+      target={null}
+    />);
+
+    expect(screen.getAllByText(caption)).toHaveLength(1);
+  });
+
   it('explains insufficient history and plots only actual values', () => {
     render(<NetWorthProjection actual={actual} projected={[]} pace={null} target={null} />);
 
