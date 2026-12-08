@@ -218,7 +218,8 @@ export type TargetProjection =
 /**
  * Target-date projection from a given monthly pace (see `computePace`).
  * Checked in this order: already met, then no pace, then a non-positive pace,
- * otherwise a projected date.
+ * otherwise a projected date. The month count uses integer centavos so it
+ * agrees with `projectSeries`.
  */
 export function projectTargetDate(
   pace: number | null,
@@ -229,8 +230,9 @@ export function projectTargetDate(
   if (pace === null) return { kind: 'insufficient-data' };
   if (pace <= 0) return { kind: 'not-on-pace' };
 
-  const remaining = target - currentNetWorth;
-  const monthsOut = Math.ceil(remaining / pace);
+  const remainingCents = Math.round(target * 100) - Math.round(currentNetWorth * 100);
+  const paceCents = Math.round(pace * 100);
+  const monthsOut = Math.ceil(remainingCents / paceCents);
   const now = new Date();
   const date = new Date(now.getFullYear(), now.getMonth() + monthsOut, 1);
 
