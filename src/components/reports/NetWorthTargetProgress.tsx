@@ -82,6 +82,7 @@ const NetWorthTargetProgress = ({
         <p className='text-xs md:text-sm text-muted-foreground'>
           {projection.kind === 'met' && 'Target reached'}
           {projection.kind === 'not-on-pace' && 'Not on pace at the current trend'}
+          {projection.kind === 'beyond-horizon' && 'Estimated: more than 100 years away'}
           {projection.kind === 'insufficient-data' && 'Not enough history to estimate'}
           {projection.kind === 'on-pace' && `Estimated: ${formatProjectedDate(projection.date)}`}
         </p>
