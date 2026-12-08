@@ -41,6 +41,10 @@ vi.mock('recharts', () => ({
   Bar: ({ dataKey, children }: { dataKey: string; children: React.ReactNode }) =>
     React.createElement('div', { 'data-testid': `bar-${dataKey}` }, children),
   Cell: () => React.createElement('div', { 'data-testid': 'bar-cell' }),
+  ComposedChart: ({ children }: { children: React.ReactNode }) =>
+    React.createElement('div', { 'data-testid': 'composed-chart' }, children),
+  Area: () => null,
+  Line: () => null,
   CartesianGrid: () => null,
   XAxis: () => null,
   YAxis: () => null,
