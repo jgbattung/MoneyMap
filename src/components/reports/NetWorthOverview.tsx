@@ -9,12 +9,15 @@ import SetTargetDialog from '@/components/forms/SetTargetDialog'
 import NetWorthPeriodDelta, { type PeriodOption } from './NetWorthPeriodDelta'
 import NetWorthMonthlyBars from './NetWorthMonthlyBars'
 import NetWorthStats from './NetWorthStats'
+import NetWorthProjection from './NetWorthProjection'
 import NetWorthTargetProgress from './NetWorthTargetProgress'
 import {
   resolvePeriodBounds,
   computePeriodDelta,
   computeMonthlyChanges,
   computeStats,
+  computePace,
+  projectSeries,
   projectTargetDate,
   type HistoryPoint,
   type Period,
@@ -98,7 +101,10 @@ const NetWorthOverview = () => {
 
   const monthlyChanges = selectedBounds ? computeMonthlyChanges(history, selectedBounds) : []
   const stats = selectedBounds ? computeStats(monthlyChanges, history, selectedBounds) : null
-  const projection = target ? projectTargetDate(monthlyChanges, netWorth, target) : null
+  const pace = selectedBounds ? computePace(history, selectedPeriod, now) : null
+  const horizon = selectedBounds ? selectedBounds.endIndex - selectedBounds.startIndex : 0
+  const projected = pace ? projectSeries(history[history.length - 1], pace.amount, horizon) : []
+  const projection = target ? projectTargetDate(pace?.amount ?? null, netWorth, target) : null
 
   const isLoading = isLoadingNetWorth || isLoadingHistory || isLoadingTarget
   // A history failure isolates to bands 2-3; net worth/target failures fail the whole card.
@@ -167,6 +173,17 @@ const NetWorthOverview = () => {
             {stats && (
               <div className='pt-2 border-t border-border'>
                 <NetWorthStats stats={stats} scopeLabel={SCOPE_LABELS[selectedPeriod]} />
+              </div>
+            )}
+
+            {selectedBounds && (
+              <div className='pt-2 border-t border-border'>
+                <NetWorthProjection
+                  actual={history.slice(selectedBounds.startIndex)}
+                  projected={projected}
+                  pace={pace}
+                  target={target}
+                />
               </div>
             )}
           </>

@@ -33,6 +33,22 @@ describe('NetWorthTargetProgress', () => {
     expect(screen.getByText(/Estimated: May 2027/)).toBeTruthy();
   });
 
+  it('shows how far away the target is when the estimate exceeds 100 years', () => {
+    render(
+      React.createElement(NetWorthTargetProgress, {
+        target: 1000000,
+        targetDate: null,
+        netWorth: 400000,
+        projection: { kind: 'beyond-horizon' },
+        onEditTarget: vi.fn(),
+      })
+    );
+
+    expect(screen.getByText('Estimated: more than 100 years away').textContent).toBe(
+      'Estimated: more than 100 years away'
+    );
+  });
+
   it('renders "Not on pace at the current trend" for not-on-pace, no date', () => {
     render(
       React.createElement(NetWorthTargetProgress, {

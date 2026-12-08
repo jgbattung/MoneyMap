@@ -1,12 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   resolvePeriodBounds,
   computePeriodDelta,
   computeMonthlyChanges,
   computeStats,
+  computePace,
+  projectSeries,
   projectTargetDate,
   type HistoryPoint,
-  type MonthlyChange,
 } from './net-worth-periods';
 
 describe('resolvePeriodBounds', () => {
@@ -215,47 +216,90 @@ describe('computeStats', () => {
   });
 });
 
-describe('projectTargetDate', () => {
-  const toChanges = (values: number[]): MonthlyChange[] =>
-    values.map((change, i) => ({ month: `M${i}`, change }));
+describe('computePace', () => {
+  const history: HistoryPoint[] = [
+    { month: 'Nov 2025', netWorth: 200 },
+    { month: 'Dec 2025', netWorth: 500 },
+    { month: 'Jan 2026', netWorth: 560 },
+    { month: 'Feb 2026', netWorth: 550 },
+    { month: 'Mar 2026', netWorth: 540 },
+    { month: 'Apr 2026', netWorth: 480 },
+    { month: 'May 2026', netWorth: 1000 },
+  ];
+  const now = new Date(2026, 4, 8);
 
-  it('returns not-on-pace when the median monthly change is non-positive', () => {
-    const result = projectTargetDate(toChanges([-5, -3, -8]), 100000, 200000);
+  it.each([
+    ['3M', -26.67, 3, 'Feb 2026'],
+    ['YEAR', -5, 4, 'Jan 2026'],
+    ['1Y', 56, 5, 'Dec 2025'],
+  ] as const)('averages only the available full months for %s', (period, amount, months, fromMonth) => {
+    expect(computePace(history, period, now)).toEqual({ amount, months, fromMonth, toMonth: 'Apr 2026' });
+  });
+
+  it('requires at least three completed monthly changes', () => {
+    expect(computePace(history.slice(-4), '3M', now)).toBeNull();
+  });
+});
+
+describe('projectSeries', () => {
+  it('projects each falling balance after the anchor across the year boundary', () => {
+    expect(projectSeries({ month: 'Nov 2026', netWorth: 100 }, -12.35, 3)).toEqual([
+      { month: 'Dec 2026', netWorth: 87.65 },
+      { month: 'Jan 2027', netWorth: 75.30 },
+      { month: 'Feb 2027', netWorth: 62.95 },
+    ]);
+  });
+});
+
+describe('projectTargetDate', () => {
+  it.each([-5.33, 0])('returns not-on-pace for a monthly pace of %s', (pace) => {
+    const result = projectTargetDate(pace, 100000, 200000);
     expect(result.kind).toBe('not-on-pace');
   });
 
-  it('returns insufficient-data for a series shorter than minMonths', () => {
-    const result = projectTargetDate(toChanges([5000, 6000]), 100000, 200000);
+  it('returns insufficient-data when there is no pace', () => {
+    const result = projectTargetDate(null, 100000, 200000);
     expect(result.kind).toBe('insufficient-data');
   });
 
-  it('returns met when the target is already reached', () => {
-    const result = projectTargetDate(toChanges([-5, -3, -8]), 200000, 200000);
+  it.each([-5.33, null])('returns met when the target is already reached with pace %s', (pace) => {
+    const result = projectTargetDate(pace, 200000, 200000);
     expect(result.kind).toBe('met');
   });
 
-  it('projects from the median, landing materially later than a mean-based calculation would', () => {
-    // Median of [1000, 1000, 1000, 50000] is 1000; mean is 13250.
-    // A mean-based projection would reach a 100000 gap in ~8 months;
-    // the median-based one should take dramatically longer.
-    const changes = toChanges([1000, 1000, 1000, 50000]);
-    const currentNetWorth = 0;
-    const target = 100000;
+  it('reaches the exact centavo target in two months', () => {
+    expect(projectTargetDate(10_000.10, 399_999.80, 420_000)).toMatchObject({
+      kind: 'on-pace',
+      monthsOut: 2,
+    });
+  });
 
-    const result = projectTargetDate(changes, currentNetWorth, target);
-    expect(result.kind).toBe('on-pace');
-    if (result.kind === 'on-pace') {
-      const meanBasedMonths = Math.ceil(target / (13250));
-      expect(result.monthsOut).toBeGreaterThan(meanBasedMonths * 2);
+  it('gives a date at 1200 months and reports the next month as beyond the horizon', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 8, 12));
+      expect(projectTargetDate(1, 100, 1300)).toEqual({
+        kind: 'on-pace',
+        monthsOut: 1200,
+        date: new Date(2126, 11, 1),
+      });
+      expect(projectTargetDate(1, 100, 1301)).toEqual({ kind: 'beyond-horizon' });
+    } finally {
+      vi.useRealTimers();
     }
   });
 
-  it('never emits a past date for an on-pace projection', () => {
-    const changes = toChanges([5000, 6000, 4000]);
-    const result = projectTargetDate(changes, 100000, 150000);
-    expect(result.kind).toBe('on-pace');
-    if (result.kind === 'on-pace') {
-      expect(result.date.getTime()).toBeGreaterThan(Date.now());
+  it('estimates the calendar month reached at the given pace, rounding up partial months', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 0, 31, 12));
+      const result = projectTargetDate(5000, 100000, 111000);
+      expect(result).toMatchObject({ kind: 'on-pace', monthsOut: 3 });
+      if (result.kind === 'on-pace') {
+        expect([result.date.getFullYear(), result.date.getMonth() + 1]).toEqual([2026, 4]);
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

@@ -145,40 +145,100 @@ export function computeStats(
   return { peak, average, monthsUp, monthsTotal, streak };
 }
 
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+export interface Pace {
+  amount: number; // mean monthly change, round2
+  months: number; // number of full months averaged
+  fromMonth: string; // first full month in the lookback, e.g. "Sep 2026"
+  toMonth: string; // last full month, e.g. "Nov 2026"
 }
+
+/**
+ * Mean monthly change over the selected period's FULL months. The last history
+ * entry is the running month (month-to-date) and is always excluded. Unlike
+ * `resolvePeriodBounds`, the N-month lookback is deliberately clamped to the
+ * available full months; `Pace.months` reports the real count. Returns `null`
+ * below `minMonths` full months.
+ */
+export function computePace(
+  history: HistoryPoint[],
+  period: Period,
+  now: Date,
+  minMonths = 3
+): Pace | null {
+  const completed = history.slice(0, -1);
+  if (completed.length < 2) return null;
+
+  const endIndex = completed.length - 1;
+  let startIndex: number;
+  if (period === 'YEAR') {
+    const prevYear = now.getFullYear() - 1;
+    startIndex = completed.findIndex((h) => {
+      const { year, month } = parseMonthLabel(h.month);
+      return year === prevYear && month === 11;
+    });
+    if (startIndex === -1) return null;
+  } else {
+    startIndex = Math.max(0, endIndex - PERIOD_MONTHS_BACK[period]);
+  }
+
+  const changes = computeMonthlyChanges(completed, { startIndex, endIndex });
+  if (changes.length < minMonths) return null;
+
+  const mean = changes.reduce((sum, c) => sum + c.change, 0) / changes.length;
+  return {
+    amount: round2(mean),
+    months: changes.length,
+    fromMonth: changes[0].month,
+    toMonth: changes[changes.length - 1].month,
+  };
+}
+
+/**
+ * Projects `months` points after `anchor` (the running month), each moving by
+ * `pace`. December rolls over into January of the next year.
+ */
+export function projectSeries(anchor: HistoryPoint, pace: number, months: number): HistoryPoint[] {
+  const { year, month } = parseMonthLabel(anchor.month);
+  const points: HistoryPoint[] = [];
+  for (let k = 1; k <= months; k++) {
+    const index = month + k;
+    const y = year + Math.floor(index / 12);
+    const m = index % 12;
+    points.push({ month: `${MONTH_NAMES[m]} ${y}`, netWorth: round2(anchor.netWorth + k * pace) });
+  }
+  return points;
+}
+
+export const MAX_ESTIMATE_MONTHS = 1200;
 
 export type TargetProjection =
   | { kind: 'met' }
   | { kind: 'insufficient-data' }
   | { kind: 'not-on-pace' }
+  | { kind: 'beyond-horizon' }
   | { kind: 'on-pace'; date: Date; monthsOut: number };
 
 /**
- * Hedged target-date projection. Uses the MEDIAN monthly change, never the
- * mean - the mean is dominated by a single outlier month in a short series.
- * Checked in this order: already met, then insufficient history, then a
- * non-positive trend, otherwise a projected date.
+ * Target-date projection from a given monthly pace (see `computePace`).
+ * Checked in this order: already met, then no pace, then a non-positive pace,
+ * then beyond 100 years, otherwise a projected date. The month count uses
+ * integer centavos so it agrees with `projectSeries`.
  */
 export function projectTargetDate(
-  monthlyChanges: MonthlyChange[],
+  pace: number | null,
   currentNetWorth: number,
-  target: number,
-  minMonths = 3
+  target: number
 ): TargetProjection {
   if (currentNetWorth >= target) return { kind: 'met' };
-  if (monthlyChanges.length < minMonths) return { kind: 'insufficient-data' };
+  if (pace === null) return { kind: 'insufficient-data' };
+  if (pace <= 0) return { kind: 'not-on-pace' };
 
-  const medianChange = median(monthlyChanges.map((m) => m.change));
-  if (medianChange <= 0) return { kind: 'not-on-pace' };
-
-  const remaining = target - currentNetWorth;
-  const monthsOut = Math.ceil(remaining / medianChange);
-  const date = new Date();
-  date.setMonth(date.getMonth() + monthsOut);
+  const remainingCents = Math.round(target * 100) - Math.round(currentNetWorth * 100);
+  const paceCents = Math.round(pace * 100);
+  const monthsOut = Math.ceil(remainingCents / paceCents);
+  if (monthsOut > MAX_ESTIMATE_MONTHS) return { kind: 'beyond-horizon' };
+  const now = new Date();
+  const date = new Date(now.getFullYear(), now.getMonth() + monthsOut, 1);
 
   return { kind: 'on-pace', date, monthsOut };
 }
