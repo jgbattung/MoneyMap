@@ -1,9 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   resolvePeriodBounds,
   computePeriodDelta,
   computeMonthlyChanges,
   computeStats,
+  computePace,
+  projectSeries,
   projectTargetDate,
   type HistoryPoint,
 } from './net-worth-periods';
@@ -214,9 +216,44 @@ describe('computeStats', () => {
   });
 });
 
+describe('computePace', () => {
+  const history: HistoryPoint[] = [
+    { month: 'Nov 2025', netWorth: 200 },
+    { month: 'Dec 2025', netWorth: 500 },
+    { month: 'Jan 2026', netWorth: 560 },
+    { month: 'Feb 2026', netWorth: 550 },
+    { month: 'Mar 2026', netWorth: 540 },
+    { month: 'Apr 2026', netWorth: 480 },
+    { month: 'May 2026', netWorth: 1000 },
+  ];
+  const now = new Date(2026, 4, 8);
+
+  it.each([
+    ['3M', -26.67, 3, 'Feb 2026'],
+    ['YEAR', -5, 4, 'Jan 2026'],
+    ['1Y', 56, 5, 'Dec 2025'],
+  ] as const)('averages only the available full months for %s', (period, amount, months, fromMonth) => {
+    expect(computePace(history, period, now)).toEqual({ amount, months, fromMonth, toMonth: 'Apr 2026' });
+  });
+
+  it('requires at least three completed monthly changes', () => {
+    expect(computePace(history.slice(-4), '3M', now)).toBeNull();
+  });
+});
+
+describe('projectSeries', () => {
+  it('projects each falling balance after the anchor across the year boundary', () => {
+    expect(projectSeries({ month: 'Nov 2026', netWorth: 100 }, -12.35, 3)).toEqual([
+      { month: 'Dec 2026', netWorth: 87.65 },
+      { month: 'Jan 2027', netWorth: 75.30 },
+      { month: 'Feb 2027', netWorth: 62.95 },
+    ]);
+  });
+});
+
 describe('projectTargetDate', () => {
-  it('returns not-on-pace when the pace is non-positive', () => {
-    const result = projectTargetDate(-5.33, 100000, 200000);
+  it.each([-5.33, 0])('returns not-on-pace for a monthly pace of %s', (pace) => {
+    const result = projectTargetDate(pace, 100000, 200000);
     expect(result.kind).toBe('not-on-pace');
   });
 
@@ -225,16 +262,22 @@ describe('projectTargetDate', () => {
     expect(result.kind).toBe('insufficient-data');
   });
 
-  it('returns met when the target is already reached', () => {
-    const result = projectTargetDate(-5.33, 200000, 200000);
+  it.each([-5.33, null])('returns met when the target is already reached with pace %s', (pace) => {
+    const result = projectTargetDate(pace, 200000, 200000);
     expect(result.kind).toBe('met');
   });
 
-  it('never emits a past date for an on-pace projection', () => {
-    const result = projectTargetDate(5000, 100000, 150000);
-    expect(result.kind).toBe('on-pace');
-    if (result.kind === 'on-pace') {
-      expect(result.date.getTime()).toBeGreaterThan(Date.now());
+  it('estimates the calendar month reached at the given pace, rounding up partial months', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 0, 31, 12));
+      const result = projectTargetDate(5000, 100000, 111000);
+      expect(result).toMatchObject({ kind: 'on-pace', monthsOut: 3 });
+      if (result.kind === 'on-pace') {
+        expect([result.date.getFullYear(), result.date.getMonth() + 1]).toEqual([2026, 4]);
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
