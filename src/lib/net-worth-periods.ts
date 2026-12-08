@@ -231,8 +231,8 @@ export function projectTargetDate(
 
   const remaining = target - currentNetWorth;
   const monthsOut = Math.ceil(remaining / pace);
-  const date = new Date();
-  date.setMonth(date.getMonth() + monthsOut);
+  const now = new Date();
+  const date = new Date(now.getFullYear(), now.getMonth() + monthsOut, 1);
 
   return { kind: 'on-pace', date, monthsOut };
 }
