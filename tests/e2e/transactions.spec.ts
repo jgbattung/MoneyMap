@@ -12,7 +12,7 @@ import { clearDatabase, seedBaseData, createTestSession, prisma } from "../../pl
 // ---------------------------------------------------------------------------
 type Page = import("@playwright/test").Page;
 
-/** Click the IconEdit button on a row, returning a locator for the row by index (stable after edit). */
+/** Choose Edit from a row's "Row actions" menu, returning a locator for the row by index (stable after edit). */
 async function enterEditMode(page: Page, transactionName: string) {
   const row = page.locator("tbody tr").filter({ hasText: transactionName });
   await row.waitFor({ state: "visible", timeout: 10000 });
@@ -30,8 +30,9 @@ async function enterEditMode(page: Page, transactionName: string) {
   }
   if (rowIndex === -1) throw new Error(`Row "${transactionName}" not found`);
 
-  // Click the edit button (only button in read-mode row)
-  await row.getByRole("button").last().click();
+  // Open the row menu and choose Edit
+  await row.getByRole("button", { name: "Row actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
 
   // Wait for React to re-render with inputs
   await page.waitForTimeout(500);
