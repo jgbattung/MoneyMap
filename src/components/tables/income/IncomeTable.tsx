@@ -1,6 +1,5 @@
 "use client"
 /* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable @typescript-eslint/no-unused-vars */
 
 import { TagInput } from '@/components/shared/TagInput';
 import { Badge } from '@/components/ui/badge';
@@ -22,7 +21,7 @@ import type { DatePreset } from '@/lib/transaction-filters';
 import { useAccountsQuery } from '@/hooks/useAccountsQuery';
 import { useEditableTable } from '@/hooks/useEditableTable';
 import { IncomeTransaction, useIncomeTransactionsQuery } from '@/hooks/useIncomeTransactionsQuery';
-import { IconCheck, IconEdit, IconX } from '@tabler/icons-react';
+import { IconCheck, IconX } from '@tabler/icons-react';
 import { createColumnHelper, type Row, flexRender, getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import { ChevronDownIcon, ChevronLeft, ChevronRight, SearchIcon, SearchX, Trash2 } from 'lucide-react';
@@ -34,6 +33,8 @@ import { toast } from 'sonner';
 import { useIncomeTypesQuery } from '@/hooks/useIncomeTypesQuery';
 import { useTagsQuery } from '@/hooks/useTagsQuery';
 import SkeletonTable from '@/components/shared/SkeletonTable';
+import { TransactionRowMenu } from '@/components/transactions/row-actions/TransactionRowMenu';
+import { useRowActions } from '@/components/transactions/row-actions/useRowActions';
 import DeleteDialog from '@/components/shared/DeleteDialog';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { formatDateForAPI } from '@/lib/utils';
@@ -218,7 +219,7 @@ const TagsCell = ({ getValue, row, table }: any) => {
 const EditCell = ({ row, table }: any) => {
   const meta = table.options.meta;
 
-  const setEditedRows = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const setEditedRows = () => {
     meta?.setEditedRows((old: any) => ({
       ...old,
       [row.id]: !old[row.id],
@@ -308,9 +309,12 @@ const EditCell = ({ row, table }: any) => {
       </Button>
     </div>
   ) : (
-    <Button variant="ghost" size="icon" onClick={setEditedRows}>
-      <IconEdit />
-    </Button>
+    <TransactionRowMenu
+      onEdit={() => setEditedRows()}
+      onDelete={handleDeleteClick}
+      onDuplicate={() => meta?.rowActions.duplicate(row.original)}
+      onChangeCategory={() => meta?.rowActions.changeCategory(row.original)}
+    />
   )
 }
 
@@ -336,6 +340,8 @@ const IncomeTable = ({ accountId }: IncomeTableProps = {}) => {
     queryData: incomeTransactions,
     allTags: tags,
   });
+
+  const rowActions = useRowActions({ kind: "income", variant: "desktop" });
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [transactionToDelete, setTransactionToDelete] = useState<{ id: string; name: string } | null>(null);
@@ -456,7 +462,8 @@ const IncomeTable = ({ accountId }: IncomeTableProps = {}) => {
     deleteIncomeTransaction,
     setDeleteDialogOpen,
     setTransactionToDelete,
-  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateIncomeTransaction, isUpdating, deleteIncomeTransaction]);
+    rowActions,
+  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateIncomeTransaction, isUpdating, deleteIncomeTransaction, rowActions]);
 
   const table = useReactTable({
     data: mergedData,
@@ -748,6 +755,7 @@ const IncomeTable = ({ accountId }: IncomeTableProps = {}) => {
         title="Delete Income Transaction"
         itemName={transactionToDelete?.name}
       />
+      {rowActions.dialogs}
     </>
   )
 }
