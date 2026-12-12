@@ -298,8 +298,9 @@ test.describe("Batch atomicity", () => {
     }
     if (expenseRowIndex === -1) throw new Error('Row "BUD Expense Atomic" not found');
 
-    // Click edit button (last button in read-mode row)
-    await allRows.nth(expenseRowIndex).getByRole("button").last().click();
+    // Open the row menu and choose Edit
+    await allRows.nth(expenseRowIndex).getByRole("button", { name: "Row actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
     await page.waitForTimeout(500);
 
     // In edit mode: last cell has save, cancel, delete buttons — delete is last
@@ -408,8 +409,9 @@ test.describe("Batch atomicity", () => {
     }
     if (rowIndex === -1) throw new Error('Row "BUD Transfer Atomic" not found');
 
-    // Click edit button (last button in read-mode row)
-    await rows.nth(rowIndex).getByRole("button").last().click();
+    // Open the row menu and choose Edit
+    await rows.nth(rowIndex).getByRole("button", { name: "Row actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
     await page.waitForTimeout(500);
 
     // Stable locator by index after edit mode activated

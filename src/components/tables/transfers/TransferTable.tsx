@@ -1,6 +1,5 @@
 "use client"
 /* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable @typescript-eslint/no-unused-vars */
 
 import { TagInput } from '@/components/shared/TagInput';
 import { Badge } from '@/components/ui/badge';
@@ -21,7 +20,7 @@ import { useTransactionFilters } from '@/hooks/useTransactionFilters';
 import type { DatePreset } from '@/lib/transaction-filters';
 import { useAccountsQuery } from '@/hooks/useAccountsQuery';
 import { useEditableTable } from '@/hooks/useEditableTable';
-import { IconCheck, IconEdit, IconX } from '@tabler/icons-react';
+import { IconCheck, IconX } from '@tabler/icons-react';
 import { createColumnHelper, type Row, flexRender, getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import { ChevronDownIcon, ChevronLeft, ChevronRight, SearchIcon, SearchX, Trash2 } from 'lucide-react';
@@ -34,6 +33,8 @@ import { TransferTransaction, useTransfersQuery } from '@/hooks/useTransferTrans
 import { useTransferTypesQuery } from '@/hooks/useTransferTypesQuery';
 import { useTagsQuery } from '@/hooks/useTagsQuery';
 import SkeletonTransferTable from '@/components/shared/SkeletonTransferTable';
+import { TransactionRowMenu } from '@/components/transactions/row-actions/TransactionRowMenu';
+import { useRowActions } from '@/components/transactions/row-actions/useRowActions';
 import DeleteDialog from '@/components/shared/DeleteDialog';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { formatDateForAPI } from '@/lib/utils';
@@ -226,7 +227,7 @@ const TagsCell = ({ getValue, row, table }: any) => {
 const EditCell = ({ row, table }: any) => {
   const meta = table.options.meta;
 
-  const setEditedRows = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const setEditedRows = () => {
     meta?.setEditedRows((old: any) => ({
       ...old,
       [row.id]: !old[row.id],
@@ -318,9 +319,11 @@ const EditCell = ({ row, table }: any) => {
       </Button>
     </div>
   ) : (
-    <Button variant="ghost" size="icon" onClick={setEditedRows}>
-      <IconEdit />
-    </Button>
+    <TransactionRowMenu
+      onEdit={() => setEditedRows()}
+      onDelete={handleDeleteClick}
+      onDuplicate={() => meta?.rowActions.duplicate(row.original)}
+    />
   )
 }
 
@@ -346,6 +349,8 @@ const TransferTable = ({ accountId }: TransferTableProps = {}) => {
     queryData: transfers,
     allTags: tags,
   });
+
+  const rowActions = useRowActions({ kind: "transfer", variant: "desktop" });
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [transactionToDelete, setTransactionToDelete] = useState<{ id: string; name: string } | null>(null);
@@ -480,7 +485,8 @@ const TransferTable = ({ accountId }: TransferTableProps = {}) => {
     deleteTransfer,
     setDeleteDialogOpen,
     setTransactionToDelete,
-  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateTransfer, isUpdating, deleteTransfer]);
+    rowActions,
+  }), [bulkMeta, editedRows, setEditedRows, updateData, revertData, clearPendingEdits, updateTransfer, isUpdating, deleteTransfer, rowActions]);
 
   const table = useReactTable({
     data: mergedData,
@@ -771,6 +777,7 @@ const TransferTable = ({ accountId }: TransferTableProps = {}) => {
         title="Delete Transfer Transaction"
         itemName={transactionToDelete?.name}
       />
+      {rowActions.dialogs}
     </>
   )
 }

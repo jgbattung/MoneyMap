@@ -23,22 +23,24 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Checkbox } from "../ui/checkbox";
 import { formatDateForAPI } from "@/lib/utils";
 import { TagInput } from '@/components/shared/TagInput';
+import type { TransferPrefill } from '@/components/transactions/row-actions/duplicatePrefill';
 import { useShakeOnError } from '@/hooks/useShakeOnError';
 
 interface CreateTransferDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   className: string;
+  prefill?: TransferPrefill;
 }
 
-const CreateTransferDrawer = ({ open, onOpenChange, className }: CreateTransferDrawerProps) => {
+const CreateTransferDrawer = ({ open, onOpenChange, className, prefill }: CreateTransferDrawerProps) => {
   const { createTransfer, isCreating } = useTransfersQuery();
   const { accounts } = useAccountsQuery({ includeCards: true });
   const { transferTypes } = useTransferTypesQuery();
   const [calendarOpen, setCalendarOpen] = React.useState(false);
   const [showGradient, setShowGradient] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [hasFee, setHasFee] = React.useState(false);  
+  const [hasFee, setHasFee] = React.useState(Boolean(prefill?.feeAmount));  
 
   const form = useForm<z.infer<typeof TransferTransactionValidation>> ({
     resolver: zodResolver(TransferTransactionValidation),
@@ -53,6 +55,7 @@ const CreateTransferDrawer = ({ open, onOpenChange, className }: CreateTransferD
       notes: "",
       feeAmount: "",
       tagIds: [],
+      ...prefill,
     }
   });
   const { shakeClassName } = useShakeOnError(form.formState);

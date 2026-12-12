@@ -22,6 +22,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Receipt } from "lucide-react";
 import { useExpenseTransactionsQuery } from "@/hooks/useExpenseTransactionsQuery";
 import { useState, useEffect } from "react";
+import { TransactionRowMenu } from "@/components/transactions/row-actions/TransactionRowMenu";
+import { useRowActions } from "@/components/transactions/row-actions/useRowActions";
+import { isRestrictedRow } from "@/components/transactions/row-actions/rowActionRules";
 
 const ITEMS_PER_LOAD = 15;
 
@@ -72,6 +75,8 @@ const Expenses = () => {
     clearSelection();
   }, [debouncedSearchTerm, preset, filters, clearSelection]);
 
+  const rowActions = useRowActions({ kind: "expense", variant: "mobile" });
+
   const handleExpenseClick = (expenseId: string) => {
     setSelectedExpenseId(expenseId);
     setEditExpenseDrawerOpen(true);
@@ -117,6 +122,8 @@ const Expenses = () => {
         onOpenChange={setCreateExpenseDrawerOpen}
         className="block md:hidden"
       />
+
+      {rowActions.dialogs}
 
       <EditExpenseDrawer
         open={editExpenseDrawerOpen}
@@ -233,6 +240,14 @@ const Expenses = () => {
                         monthlyAmount={expense.monthlyAmount}
                         tags={expense.tags}
                         onClick={() => handleExpenseClick(expense.id)}
+                        actions={
+                          <TransactionRowMenu
+                            onEdit={() => handleExpenseClick(expense.id)}
+                            onDelete={() => rowActions.requestDelete(expense)}
+                            onDuplicate={isRestrictedRow(expense) ? undefined : () => rowActions.duplicate(expense)}
+                            onChangeCategory={isRestrictedRow(expense) ? undefined : () => rowActions.changeCategory(expense)}
+                          />
+                        }
                   selectionMode={selection.selectionMode}
                   selected={selection.isSelected(expense.id)}
                   selectable={!expense.isInstallment && !expense.isSystemGenerated}
