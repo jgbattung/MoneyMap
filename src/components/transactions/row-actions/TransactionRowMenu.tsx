@@ -38,7 +38,12 @@ export function TransactionRowMenu({
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      {/* The menu renders in a portal, but React events still bubble to the parent card */}
+      <DropdownMenuContent
+        align="end"
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
         <DropdownMenuItem onClick={onEdit} className="cursor-pointer">
           <Pencil />
           Edit
