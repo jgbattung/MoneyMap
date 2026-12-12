@@ -18,6 +18,9 @@ import { useTransferFilterOptions } from "@/hooks/useTransactionFilterOptions";
 import { SearchX } from 'lucide-react';
 import { useState, useEffect } from 'react';
 
+import { TransactionRowMenu } from '@/components/transactions/row-actions/TransactionRowMenu';
+import { useRowActions } from '@/components/transactions/row-actions/useRowActions';
+
 const ITEMS_PER_LOAD = 15;
 
 const Transactions = () => {
@@ -60,6 +63,8 @@ const Transactions = () => {
   useEffect(() => {
     clearSelection();
   }, [debouncedSearchTerm, preset, filters, clearSelection]);
+
+  const rowActions = useRowActions({ kind: 'transfer', variant: 'mobile' });
 
   const handleTransferCardClick = (transferId: string) => {
     setSelectedTransferId(transferId);
@@ -153,6 +158,13 @@ const Transactions = () => {
                   transferType={transfer.transferType}
                   tags={transfer.tags}
                   onClick={() => handleTransferCardClick(transfer.id)}
+                  actions={
+                    <TransactionRowMenu
+                      onEdit={() => handleTransferCardClick(transfer.id)}
+                      onDelete={() => rowActions.requestDelete(transfer)}
+                      onDuplicate={() => rowActions.duplicate(transfer)}
+                    />
+                  }
                   selectionMode={selection.selectionMode}
                   selected={selection.isSelected(transfer.id)}
                   onLongPress={() => selection.enterSelectionMode(transfer.id)}
@@ -185,6 +197,8 @@ const Transactions = () => {
           <TransferTable />
         </div>
       </div>
+
+      {rowActions.dialogs}
 
       <EditTransferDrawer
         open={editTransferDrawerOpen}
