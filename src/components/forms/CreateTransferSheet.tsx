@@ -21,20 +21,22 @@ import { format } from "date-fns";
 import { TransferTransactionValidation } from "@/lib/validations/transfer-transactions";
 import { Checkbox } from "../ui/checkbox";
 import { formatDateForAPI } from "@/lib/utils";
+import type { TransferPrefill } from '@/components/transactions/row-actions/duplicatePrefill';
 import { useShakeOnError } from '@/hooks/useShakeOnError';
 
 interface CreateTransferSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   className: string;
+  prefill?: TransferPrefill;
 }
 
-const CreateTransferSheet = ({ open, onOpenChange, className }: CreateTransferSheetProps) => {
+const CreateTransferSheet = ({ open, onOpenChange, className, prefill }: CreateTransferSheetProps) => {
   const { createTransfer, isCreating } = useTransfersQuery();
   const { accounts } = useAccountsQuery({ includeCards: true });
   const { transferTypes } = useTransferTypesQuery();
   const [calendarOpen, setCalendarOpen] = React.useState(false);
-  const [hasFee, setHasFee] = React.useState(false);  
+  const [hasFee, setHasFee] = React.useState(Boolean(prefill?.feeAmount));  
 
   const form = useForm<z.infer<typeof TransferTransactionValidation>> ({
     resolver: zodResolver(TransferTransactionValidation),
@@ -48,6 +50,7 @@ const CreateTransferSheet = ({ open, onOpenChange, className }: CreateTransferSh
       date: undefined,
       notes: "",
       feeAmount: "",
+      ...prefill,
     }
   });
   const { shakeClassName } = useShakeOnError(form.formState);
