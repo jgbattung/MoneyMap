@@ -43,7 +43,7 @@ export function transferPrefill(row: TransferTransaction): TransferPrefill {
     toAccountId: row.toAccountId,
     transferTypeId: row.transferTypeId,
     notes: row.notes ?? "",
-    feeAmount: row.feeExpense?.amount != null ? String(row.feeExpense.amount) : "",
+    feeAmount: row.feeAmount != null ? String(row.feeAmount) : "",
     tagIds: (row.tags ?? []).map((t) => t.id),
     date: new Date(),
   };
