@@ -366,7 +366,7 @@ describe('TransactionsMobileView', () => {
 
       await waitFor(
         () => {
-          const calls = vi.mocked(useExpenseTransactionsQuery).mock.calls;
+          const calls = vi.mocked(useExpenseTransactionsQuery).mock.calls.filter((c) => c[0]);
           const lastCall = calls[calls.length - 1][0];
           expect(lastCall.search).toBe('Groc');
         },
@@ -389,15 +389,15 @@ describe('TransactionsMobileView', () => {
   // -------------------------------------------------------------------------
   describe('server-side filters', () => {
     const lastExpenseParams = () => {
-      const calls = vi.mocked(useExpenseTransactionsQuery).mock.calls;
+      const calls = vi.mocked(useExpenseTransactionsQuery).mock.calls.filter((c) => c[0]);
       return calls[calls.length - 1][0] as any;
     };
     const lastIncomeParams = () => {
-      const calls = vi.mocked(useIncomeTransactionsQuery).mock.calls;
+      const calls = vi.mocked(useIncomeTransactionsQuery).mock.calls.filter((c) => c[0]);
       return calls[calls.length - 1][0] as any;
     };
     const lastTransferParams = () => {
-      const calls = vi.mocked(useTransfersQuery).mock.calls;
+      const calls = vi.mocked(useTransfersQuery).mock.calls.filter((c) => c[0]);
       return calls[calls.length - 1][0] as any;
     };
 
