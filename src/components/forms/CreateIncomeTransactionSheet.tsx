@@ -21,15 +21,17 @@ import { Textarea } from "../ui/textarea";
 import { format } from "date-fns";
 import { formatDateForAPI } from "@/lib/utils";
 import { TagInput } from '@/components/shared/TagInput';
+import type { IncomePrefill } from '@/components/transactions/row-actions/duplicatePrefill';
 import { useShakeOnError } from '@/hooks/useShakeOnError';
 
 interface CreateIncomeTransactionProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   className: string;
+  prefill?: IncomePrefill;
 }
 
-const CreateIncomeTransactionSheet = ({ open, onOpenChange, className }: CreateIncomeTransactionProps) => {
+const CreateIncomeTransactionSheet = ({ open, onOpenChange, className, prefill }: CreateIncomeTransactionProps) => {
   const { createIncomeTransaction, isCreating } = useIncomeTransactionsQuery();
   const { accounts } = useAccountsQuery({ includeCards: true });
   const { incomeTypes } = useIncomeTypesQuery();
@@ -47,6 +49,7 @@ const CreateIncomeTransactionSheet = ({ open, onOpenChange, className }: CreateI
       date: undefined,
       description: "",
       tagIds: [],
+      ...prefill,
     }
   });
   const { shakeClassName } = useShakeOnError(form.formState);

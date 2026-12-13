@@ -19,6 +19,7 @@ interface CompactTransactionCardProps {
   subcategory?: string | null;
   tags?: { id: string; name: string; color: string }[];
   onClick: () => void;
+  actions?: React.ReactNode;
 }
 
 const CompactTransactionCard = ({
@@ -32,6 +33,7 @@ const CompactTransactionCard = ({
   subcategory,
   tags,
   onClick,
+  actions,
 }: CompactTransactionCardProps) => {
   const getIcon = () => {
     switch (type) {
@@ -102,6 +104,7 @@ const CompactTransactionCard = ({
             <span className={`text-numeric font-semibold text-sm flex-shrink-0 ${getAmountColor()}`}>
               ₱{formattedAmount}
             </span>
+            {actions && <div className="-my-2 -mr-2 flex-shrink-0">{actions}</div>}
           </div>
 
           <div className="flex items-center justify-between mt-1 text-xs">

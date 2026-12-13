@@ -22,6 +22,7 @@ interface IncomeCardProps extends SelectableCardProps {
   };
   tags?: { id: string; name: string; color: string }[];
   onClick?: () => void;
+  actions?: React.ReactNode;
 }
 
 const IncomeCard = ({
@@ -32,6 +33,7 @@ const IncomeCard = ({
   incomeType,
   tags,
   onClick,
+  actions,
   ...selectionProps
 }: IncomeCardProps) => {
   const totalAmount = parseFloat(amount);
@@ -56,6 +58,7 @@ const IncomeCard = ({
           <Icons.addIncome size={20} className='text-primary' />
         </div>
         <p className='text-foreground font-bold md:text-lg lg:text-xl'>{name}</p>
+        {actions && !selectionProps.selectionMode && <div className='ml-auto -my-2'>{actions}</div>}
       </div>
 
       <p className='text-muted-foreground text-xs font-bold'>{incomeType.name}</p>

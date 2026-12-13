@@ -210,6 +210,18 @@ vi.mock('@/components/transactions/filters/FilterSummary', () => ({
     React.createElement('div', { 'data-testid': 'filter-summary' }, `${total}|${totalAmount ?? ''}`),
 }));
 
+// Flatten the row menu so its items render inline (avoids Radix portal issues)
+vi.mock('@/components/ui/dropdown-menu', () => ({
+  DropdownMenu: ({ children }: { children: React.ReactNode }) =>
+    React.createElement('div', null, children),
+  DropdownMenuTrigger: ({ children }: { children: React.ReactNode }) =>
+    React.createElement('div', null, children),
+  DropdownMenuContent: ({ children }: { children: React.ReactNode }) =>
+    React.createElement('div', null, children),
+  DropdownMenuItem: ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) =>
+    React.createElement('div', { role: 'menuitem', onClick }, children),
+}));
+
 vi.mock('@/components/ui/calendar', () => ({
   Calendar: () => React.createElement('div', { 'data-testid': 'calendar' }),
 }));
@@ -439,12 +451,10 @@ describe('ExpenseTable', () => {
       expect(screen.getByText('Rows per page')).toBeTruthy();
     });
 
-    it('renders edit button for each row', () => {
+    it('renders a row actions menu trigger for each row', () => {
       renderExpenseTable();
-      // Each row has an edit button (SVG icon); verify the rows are present
-      const rows = screen.getAllByRole('row');
-      // header row + 3 data rows
-      expect(rows.length).toBeGreaterThanOrEqual(4);
+      // header row + 3 data rows, each with one "..." trigger
+      expect(screen.getAllByRole('button', { name: 'Row actions' })).toHaveLength(3);
     });
 
     it('renders a single transaction correctly', () => {
@@ -755,7 +765,7 @@ describe('ExpenseTable', () => {
       const firstDataRow = screen.getAllByRole('row')[1];
       const editCells = within(firstDataRow).getAllByRole('cell');
       const editCell = editCells[editCells.length - 1];
-      fireEvent.click(within(editCell).getByRole('button'));
+      fireEvent.click(within(editCell).getByText('Edit'));
 
       // After clicking edit, save, cancel, and delete buttons appear in that cell
       await waitFor(() => {
@@ -772,7 +782,7 @@ describe('ExpenseTable', () => {
       const firstDataRow = screen.getAllByRole('row')[1];
       const editCells = within(firstDataRow).getAllByRole('cell');
       const editCell = editCells[editCells.length - 1];
-      fireEvent.click(within(editCell).getByRole('button'));
+      fireEvent.click(within(editCell).getByText('Edit'));
 
       // Wait for edit mode — 3 action buttons
       await waitFor(() => {
@@ -787,7 +797,7 @@ describe('ExpenseTable', () => {
       const [, cancelBtn] = within(cells[cells.length - 1]).getAllByRole('button');
       fireEvent.click(cancelBtn);
 
-      // After cancel, only the single edit button should remain
+      // After cancel, only the row menu trigger should remain
       await waitFor(() => {
         const updatedRow = screen.getAllByRole('row')[1];
         const updatedCells = within(updatedRow).getAllByRole('cell');
@@ -820,7 +830,7 @@ describe('ExpenseTable', () => {
       const firstDataRow = screen.getAllByRole('row')[1];
       const editCells = within(firstDataRow).getAllByRole('cell');
       const editCell = editCells[editCells.length - 1];
-      const editButton = within(editCell).getByRole('button');
+      const editButton = within(editCell).getByText('Edit');
       fireEvent.click(editButton);
 
       // After entering edit mode the cell now holds 3 buttons: save, cancel, delete
@@ -849,7 +859,7 @@ describe('ExpenseTable', () => {
       const firstDataRow = screen.getAllByRole('row')[1];
       const editCells = within(firstDataRow).getAllByRole('cell');
       const editCell = editCells[editCells.length - 1];
-      fireEvent.click(within(editCell).getByRole('button'));
+      fireEvent.click(within(editCell).getByText('Edit'));
 
       await waitFor(() => {
         const row = screen.getAllByRole('row')[1];
@@ -888,7 +898,7 @@ describe('ExpenseTable', () => {
       // Enter edit mode
       const firstDataRow = screen.getAllByRole('row')[1];
       const editCells = within(firstDataRow).getAllByRole('cell');
-      fireEvent.click(within(editCells[editCells.length - 1]).getByRole('button'));
+      fireEvent.click(within(editCells[editCells.length - 1]).getByText('Edit'));
 
       await waitFor(() => {
         const row = screen.getAllByRole('row')[1];
@@ -932,7 +942,7 @@ describe('ExpenseTable', () => {
       // Enter edit mode
       const firstDataRow = screen.getAllByRole('row')[1];
       const editCells = within(firstDataRow).getAllByRole('cell');
-      fireEvent.click(within(editCells[editCells.length - 1]).getByRole('button'));
+      fireEvent.click(within(editCells[editCells.length - 1]).getByText('Edit'));
 
       await waitFor(() => {
         const row = screen.getAllByRole('row')[1];
@@ -1079,7 +1089,8 @@ describe('ExpenseTable', () => {
 // Server-side filtering wiring
 // -----------------------------------------------------------------------
 describe('ExpenseTable server-side filtering', () => {
-  const lastParams = () => (vi.mocked(useExpenseTransactionsQuery).mock.calls.at(-1)?.[0] ?? {}) as any;
+  // The row-actions dialogs call the hook without options; the table's own call carries them
+  const lastParams = () => (vi.mocked(useExpenseTransactionsQuery).mock.calls.filter((c) => c[0]).at(-1)?.[0] ?? {}) as any;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -1156,7 +1167,8 @@ describe('ExpenseTable server-side filtering', () => {
 // Date presets and custom range
 // -----------------------------------------------------------------------
 describe('ExpenseTable date presets and custom range', () => {
-  const lastParams = () => (vi.mocked(useExpenseTransactionsQuery).mock.calls.at(-1)?.[0] ?? {}) as any;
+  // The row-actions dialogs call the hook without options; the table's own call carries them
+  const lastParams = () => (vi.mocked(useExpenseTransactionsQuery).mock.calls.filter((c) => c[0]).at(-1)?.[0] ?? {}) as any;
   const toggleValue = () => screen.getByTestId('toggle-group').getAttribute('data-value');
 
   beforeEach(() => {
@@ -1249,7 +1261,7 @@ describe('ExpenseTable inline save payload (characterization)', () => {
       const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
       return cells[cells.length - 1];
     };
-    fireEvent.click(within(actionCell()).getByRole('button'));
+    fireEvent.click(within(actionCell()).getByText('Edit'));
     await waitFor(() => expect(within(actionCell()).getAllByRole('button').length).toBe(3));
     fireEvent.click(within(actionCell()).getAllByRole('button')[0]);
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));

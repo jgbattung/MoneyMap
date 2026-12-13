@@ -25,15 +25,17 @@ import { Textarea } from "../ui/textarea";
 import { ScrollArea } from "../ui/scroll-area";
 import { formatDateForAPI } from "@/lib/utils";
 import { TagInput } from '@/components/shared/TagInput';
+import type { ExpensePrefill } from '@/components/transactions/row-actions/duplicatePrefill';
 import { useShakeOnError } from '@/hooks/useShakeOnError';
 
 interface CreateExpenseTransactionProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   className: string;
+  prefill?: ExpensePrefill;
 }
 
-const CreateExpenseTransactionSheet = ({ open, onOpenChange, className }: CreateExpenseTransactionProps) => {
+const CreateExpenseTransactionSheet = ({ open, onOpenChange, className, prefill }: CreateExpenseTransactionProps) => {
   const { createExpenseTransaction, isCreating } = useExpenseTransactionsQuery();
   const { accounts } = useAccountsQuery();
   const { cards } = useCardsQuery();
@@ -58,6 +60,7 @@ const CreateExpenseTransactionSheet = ({ open, onOpenChange, className }: Create
       installmentDuration: null,
       installmentStartDate: null,
       tagIds: [],
+      ...prefill,
     }
   });
   const { shakeClassName } = useShakeOnError(form.formState);
@@ -73,7 +76,11 @@ const CreateExpenseTransactionSheet = ({ open, onOpenChange, className }: Create
   const hasSubcategories = selectedExpenseType?.subcategories && selectedExpenseType.subcategories.length > 0;
 
   // Reset subcategory when expense type changes
+  // Skip the reset for the category that came from a prefill, so its subcategory survives
+  const lastExpenseTypeId = React.useRef(prefill?.expenseTypeId);
   useEffect(() => {
+    if (lastExpenseTypeId.current === selectedExpenseTypeId) return;
+    lastExpenseTypeId.current = selectedExpenseTypeId;
     form.setValue("expenseSubcategoryId", "none");
   }, [selectedExpenseTypeId, form]);
 

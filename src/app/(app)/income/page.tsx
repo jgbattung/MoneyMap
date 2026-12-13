@@ -25,6 +25,9 @@ import { IncomeTransaction, useIncomeTransactionsQuery } from '@/hooks/useIncome
 import { useIncomeTypesQuery } from '@/hooks/useIncomeTypesQuery'
 import React, { useState, useEffect } from 'react'
 
+import { TransactionRowMenu } from '@/components/transactions/row-actions/TransactionRowMenu';
+import { useRowActions } from '@/components/transactions/row-actions/useRowActions';
+
 const ITEMS_PER_LOAD = 15;
 
 const calculateMonthlyEarned = (
@@ -118,6 +121,8 @@ const Income = () => {
       setEditIncomeTypeDrawerOpen(true);
     }
   }
+
+  const rowActions = useRowActions({ kind: 'income', variant: 'mobile' });
 
   const handleIncomeTransactionCardClick = (incomeTransactionId: string) => {
     setSelectedIncomeTransactionId(incomeTransactionId);
@@ -310,6 +315,14 @@ const Income = () => {
                   incomeType={income.incomeType}
                   tags={income.tags}
                   onClick={() => handleIncomeTransactionCardClick(income.id)}
+                  actions={
+                    <TransactionRowMenu
+                      onEdit={() => handleIncomeTransactionCardClick(income.id)}
+                      onDelete={() => rowActions.requestDelete(income)}
+                      onDuplicate={() => rowActions.duplicate(income)}
+                      onChangeCategory={() => rowActions.changeCategory(income)}
+                    />
+                  }
                   selectionMode={selection.selectionMode}
                   selected={selection.isSelected(income.id)}
                   onLongPress={() => selection.enterSelectionMode(income.id)}
@@ -342,6 +355,8 @@ const Income = () => {
           <IncomeTable />
         </div>
       </div>
+
+      {rowActions.dialogs}
 
       <EditIncomeDrawer
         open={editIncomeTransactionDrawerOpen}

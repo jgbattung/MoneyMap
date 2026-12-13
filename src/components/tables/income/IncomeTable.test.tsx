@@ -463,7 +463,7 @@ describe('IncomeTable', () => {
 // Server-side filtering wiring
 // -----------------------------------------------------------------------
 describe('IncomeTable server-side filtering', () => {
-  const lastParams = () => (vi.mocked(useIncomeTransactionsQuery).mock.calls.at(-1)?.[0] ?? {}) as any;
+  const lastParams = () => (vi.mocked(useIncomeTransactionsQuery).mock.calls.filter((c) => c[0]).at(-1)?.[0] ?? {}) as any;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -540,7 +540,7 @@ describe('IncomeTable server-side filtering', () => {
 // Date presets and custom range
 // -----------------------------------------------------------------------
 describe('IncomeTable date presets and custom range', () => {
-  const lastParams = () => (vi.mocked(useIncomeTransactionsQuery).mock.calls.at(-1)?.[0] ?? {}) as any;
+  const lastParams = () => (vi.mocked(useIncomeTransactionsQuery).mock.calls.filter((c) => c[0]).at(-1)?.[0] ?? {}) as any;
   const toggleValue = () => screen.getByTestId('toggle-group').getAttribute('data-value');
 
   beforeEach(() => {

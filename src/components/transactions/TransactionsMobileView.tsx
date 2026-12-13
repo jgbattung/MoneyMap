@@ -21,6 +21,9 @@ import EditExpenseDrawer from '@/components/forms/EditExpenseDrawer';
 import EditIncomeDrawer from '@/components/forms/EditIncomeDrawer';
 import EditTransferDrawer from '@/components/forms/EditTransferDrawer';
 import { format } from 'date-fns';
+import { TransactionRowMenu } from './row-actions/TransactionRowMenu';
+import { useRowActions } from './row-actions/useRowActions';
+import { isRestrictedRow } from './row-actions/rowActionRules';
 
 type TabType = 'expenses' | 'income' | 'transfers';
 
@@ -149,6 +152,10 @@ const TransactionsMobileView = ({ accountId }: TransactionsMobileViewProps = {})
     setTransfersDisplayCount(prev => prev + ITEMS_PER_LOAD);
   };
 
+  const expenseActions = useRowActions({ kind: 'expense', variant: 'mobile' });
+  const incomeActions = useRowActions({ kind: 'income', variant: 'mobile' });
+  const transferActions = useRowActions({ kind: 'transfer', variant: 'mobile' });
+
   const handleExpenseClick = (id: string) => {
     setSelectedTransactionId(id);
     setEditExpenseDrawerOpen(true);
@@ -243,6 +250,14 @@ const TransactionsMobileView = ({ accountId }: TransactionsMobileViewProps = {})
                       subcategory={expense.expenseSubcategory?.name}
                       tags={expense.tags}
                       onClick={() => handleExpenseClick(expense.id)}
+                      actions={
+                        <TransactionRowMenu
+                          onEdit={() => handleExpenseClick(expense.id)}
+                          onDelete={() => expenseActions.requestDelete(expense)}
+                          onDuplicate={isRestrictedRow(expense) ? undefined : () => expenseActions.duplicate(expense)}
+                          onChangeCategory={isRestrictedRow(expense) ? undefined : () => expenseActions.changeCategory(expense)}
+                        />
+                      }
                     />
                   ))}
                   {expensesFetchingMore && (
@@ -313,6 +328,14 @@ const TransactionsMobileView = ({ accountId }: TransactionsMobileViewProps = {})
                       account={income.account.name}
                       tags={income.tags}
                       onClick={() => handleIncomeClick(income.id)}
+                      actions={
+                        <TransactionRowMenu
+                          onEdit={() => handleIncomeClick(income.id)}
+                          onDelete={() => incomeActions.requestDelete(income)}
+                          onDuplicate={() => incomeActions.duplicate(income)}
+                          onChangeCategory={() => incomeActions.changeCategory(income)}
+                        />
+                      }
                     />
                   ))}
                   {incomeFetchingMore && (
@@ -382,6 +405,13 @@ const TransactionsMobileView = ({ accountId }: TransactionsMobileViewProps = {})
                       toAccount={transfer.toAccount.name}
                       tags={transfer.tags}
                       onClick={() => handleTransferClick(transfer.id)}
+                      actions={
+                        <TransactionRowMenu
+                          onEdit={() => handleTransferClick(transfer.id)}
+                          onDelete={() => transferActions.requestDelete(transfer)}
+                          onDuplicate={() => transferActions.duplicate(transfer)}
+                        />
+                      }
                     />
                   ))}
                   {transfersFetchingMore && (
@@ -406,6 +436,10 @@ const TransactionsMobileView = ({ accountId }: TransactionsMobileViewProps = {})
           </div>
         )}
       </div>
+
+      {expenseActions.dialogs}
+      {incomeActions.dialogs}
+      {transferActions.dialogs}
 
       {/* Edit Drawers */}
       <EditExpenseDrawer

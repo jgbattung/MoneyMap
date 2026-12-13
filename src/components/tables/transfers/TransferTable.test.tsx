@@ -477,7 +477,7 @@ describe('TransferTable', () => {
 // Server-side filtering wiring
 // -----------------------------------------------------------------------
 describe('TransferTable server-side filtering', () => {
-  const lastParams = () => (vi.mocked(useTransfersQuery).mock.calls.at(-1)?.[0] ?? {}) as any;
+  const lastParams = () => (vi.mocked(useTransfersQuery).mock.calls.filter((c) => c[0]).at(-1)?.[0] ?? {}) as any;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -550,7 +550,7 @@ describe('TransferTable server-side filtering', () => {
 // Date presets and custom range
 // -----------------------------------------------------------------------
 describe('TransferTable date presets and custom range', () => {
-  const lastParams = () => (vi.mocked(useTransfersQuery).mock.calls.at(-1)?.[0] ?? {}) as any;
+  const lastParams = () => (vi.mocked(useTransfersQuery).mock.calls.filter((c) => c[0]).at(-1)?.[0] ?? {}) as any;
   const toggleValue = () => screen.getByTestId('toggle-group').getAttribute('data-value');
 
   beforeEach(() => {

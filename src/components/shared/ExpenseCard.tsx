@@ -34,6 +34,7 @@ interface ExpenseCardProps extends SelectableCardProps {
   monthlyAmount?: string | null;
   tags?: { id: string; name: string; color: string }[];
   onClick?: () => void;
+  actions?: React.ReactNode;
 }
 
 const ExpenseCard = ({
@@ -50,6 +51,7 @@ const ExpenseCard = ({
   monthlyAmount,
   tags,
   onClick,
+  actions,
   ...selectionProps
 }: ExpenseCardProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -93,6 +95,7 @@ const ExpenseCard = ({
           <Icons.addExpense size={20} className='text-primary' />
         </div>
         <p className='text-foreground font-bold md:text-lg lg:text-xl'>{name}</p>
+        {actions && !selectionProps.selectionMode && <div className='ml-auto -my-2'>{actions}</div>}
       </div>
 
       {isInstallment && (
