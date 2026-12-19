@@ -229,15 +229,14 @@ describe('computePace', () => {
   const now = new Date(2026, 4, 8);
 
   it.each([
-    ['3M', -26.67, 3, 'Feb 2026'],
-    ['YEAR', -5, 4, 'Jan 2026'],
-    ['1Y', 56, 5, 'Dec 2025'],
-  ] as const)('averages only the available full months for %s', (period, amount, months, fromMonth) => {
-    expect(computePace(history, period, now)).toEqual({ amount, months, fromMonth, toMonth: 'Apr 2026' });
+    ['3M', 150, 3, 'Mar 2026'],
+    ['YEAR', 100, 5, 'Jan 2026'],
+  ] as const)('averages the period months including the running month for %s', (period, amount, months, fromMonth) => {
+    expect(computePace(history, period, now)).toEqual({ amount, months, fromMonth, toMonth: 'May 2026' });
   });
 
-  it('requires at least three completed monthly changes', () => {
-    expect(computePace(history.slice(-4), '3M', now)).toBeNull();
+  it('requires at least three monthly changes', () => {
+    expect(computePace(history.slice(-3), '3M', now)).toBeNull();
   });
 });
 

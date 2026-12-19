@@ -147,17 +147,16 @@ export function computeStats(
 
 export interface Pace {
   amount: number; // mean monthly change, round2
-  months: number; // number of full months averaged
-  fromMonth: string; // first full month in the lookback, e.g. "Sep 2026"
-  toMonth: string; // last full month, e.g. "Nov 2026"
+  months: number; // number of months averaged, the last being the running month to date
+  fromMonth: string; // first month in the lookback, e.g. "Oct 2026"
+  toMonth: string; // the running month (month to date), e.g. "Dec 2026"
 }
 
 /**
- * Mean monthly change over the selected period's FULL months. The last history
- * entry is the running month (month-to-date) and is always excluded. Unlike
- * `resolvePeriodBounds`, the N-month lookback is deliberately clamped to the
- * available full months; `Pace.months` reports the real count. Returns `null`
- * below `minMonths` full months.
+ * Mean monthly change over the selected period's bounds, including the running
+ * month (month to date) as it stands. Equals `computeStats(...).average` for
+ * the same bounds. Returns `null` when the bounds are unavailable or give fewer
+ * than `minMonths` monthly changes.
  */
 export function computePace(
   history: HistoryPoint[],
@@ -165,23 +164,10 @@ export function computePace(
   now: Date,
   minMonths = 3
 ): Pace | null {
-  const completed = history.slice(0, -1);
-  if (completed.length < 2) return null;
+  const bounds = resolvePeriodBounds(period, history, now);
+  if (!bounds) return null;
 
-  const endIndex = completed.length - 1;
-  let startIndex: number;
-  if (period === 'YEAR') {
-    const prevYear = now.getFullYear() - 1;
-    startIndex = completed.findIndex((h) => {
-      const { year, month } = parseMonthLabel(h.month);
-      return year === prevYear && month === 11;
-    });
-    if (startIndex === -1) return null;
-  } else {
-    startIndex = Math.max(0, endIndex - PERIOD_MONTHS_BACK[period]);
-  }
-
-  const changes = computeMonthlyChanges(completed, { startIndex, endIndex });
+  const changes = computeMonthlyChanges(history, bounds);
   if (changes.length < minMonths) return null;
 
   const mean = changes.reduce((sum, c) => sum + c.change, 0) / changes.length;
