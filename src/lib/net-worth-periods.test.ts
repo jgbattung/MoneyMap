@@ -229,15 +229,22 @@ describe('computePace', () => {
   const now = new Date(2026, 4, 8);
 
   it.each([
-    ['3M', -26.67, 3, 'Feb 2026'],
-    ['YEAR', -5, 4, 'Jan 2026'],
-    ['1Y', 56, 5, 'Dec 2025'],
-  ] as const)('averages only the available full months for %s', (period, amount, months, fromMonth) => {
-    expect(computePace(history, period, now)).toEqual({ amount, months, fromMonth, toMonth: 'Apr 2026' });
+    ['3M', 150, 3, 'Mar 2026'],
+    ['YEAR', 100, 5, 'Jan 2026'],
+  ] as const)('averages the period months including the running month for %s', (period, amount, months, fromMonth) => {
+    expect(computePace(history, period, now)).toEqual({ amount, months, fromMonth, toMonth: 'May 2026' });
+
+    // The pace is the card's "Avg / month" stat for the same period.
+    const bounds = resolvePeriodBounds(period, history, now)!;
+    expect(computeStats(computeMonthlyChanges(history, bounds), history, bounds).average).toBe(amount);
   });
 
-  it('requires at least three completed monthly changes', () => {
-    expect(computePace(history.slice(-4), '3M', now)).toBeNull();
+  it.each([
+    ['3M on a short history', history.slice(-3), '3M'],
+    ['1M (one monthly change)', history, '1M'],
+    ['1Y without 12 months of history', history, '1Y'],
+  ] as const)('has no pace for %s', (_label, series, period) => {
+    expect(computePace([...series], period, now)).toBeNull();
   });
 });
 
