@@ -195,14 +195,14 @@ const NetWorthProjection = ({ actual, projected, pace, target }: NetWorthProject
             )}/mo
           </span>
           <span>
-            · average of the last {pace.months} full months ({formatRange(pace.fromMonth, pace.toMonth)}) ·
+            · average of the last {pace.months} months ({formatRange(pace.fromMonth, pace.toMonth)}, {pace.toMonth.split(' ')[0]} so far) ·
           </span>
           <span className='text-numeric text-foreground'>{formatPeso(lastProjected.netWorth)}</span>
           <span>by {lastProjected.month}</span>
         </p>
       ) : (
         <p className='text-xs md:text-sm text-muted-foreground'>
-          Not enough history to project. Needs 3 full months.
+          Not enough history to project. Needs 3 months of history.
         </p>
       )}
     </div>
