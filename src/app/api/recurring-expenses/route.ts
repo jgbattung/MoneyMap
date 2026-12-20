@@ -100,6 +100,15 @@ export async function POST(request: NextRequest) {
       firstDate = parseDateOnly(nextChargeDate);
       const dateError = nextChargeDateError(schedule, firstDate, today, null);
       if (dateError) {
+        if (id) {
+          const committed = await db.recurringExpense.findFirst({
+            where: { id, userId },
+            include: ruleInclude,
+          });
+          if (committed) {
+            return NextResponse.json(committed, { status: 200 });
+          }
+        }
         return NextResponse.json({ error: dateError }, { status: 400 });
       }
     } else {
