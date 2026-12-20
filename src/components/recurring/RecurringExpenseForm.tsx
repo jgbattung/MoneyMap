@@ -8,6 +8,7 @@ import { format } from "date-fns"
 import { ChevronDownIcon } from "lucide-react"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { CurrencyInput } from "@/components/ui/currency-input"
 import { Textarea } from "@/components/ui/textarea"
@@ -102,6 +103,9 @@ const RecurringExpenseForm = ({ rule, onDone }: RecurringExpenseFormProps) => {
       }
     : null
 
+  const dateFieldId = React.useId()
+  const dateLabelId = `${dateFieldId}-next-charge-date-label`
+  const dateTriggerId = `${dateFieldId}-next-charge-date-trigger`
   const today = phToday()
   const defaultSchedule: Schedule = {
     frequency: "MONTHLY",
@@ -492,7 +496,7 @@ const RecurringExpenseForm = ({ rule, onDone }: RecurringExpenseFormProps) => {
           )}
 
           <div className="flex flex-col gap-2">
-            <FormLabel>Next charge date</FormLabel>
+            <Label id={dateLabelId} htmlFor={dateTriggerId}>Next charge date</Label>
             {rule?.isPaused && (
               <p className="text-sm text-muted-foreground">
                 This rule is paused. Resume it to charge again.
@@ -501,6 +505,8 @@ const RecurringExpenseForm = ({ rule, onDone }: RecurringExpenseFormProps) => {
             <Popover open={calendarOpen} onOpenChange={setCalendarOpen} modal>
               <PopoverTrigger asChild>
                 <Button
+                  id={dateTriggerId}
+                  aria-labelledby={`${dateLabelId} ${dateTriggerId}`}
                   type="button"
                   variant="outline"
                   className="w-full justify-between font-normal hover:text-white"
