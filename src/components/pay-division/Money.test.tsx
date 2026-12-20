@@ -18,6 +18,10 @@ describe('Money', () => {
     expect(text('86666666666666.49')).toBe('₱86,666,666,666,666.49');
   });
 
+  it('shows a decimal string with redundant leading zeros as before (saved pay-plan line)', () => {
+    expect(text('01000.50')).toBe('₱1,000.50');
+  });
+
   it('keeps the parseFloat fallback for strings that are not plain 2 dp decimals', () => {
     expect(text('1234.567')).toBe('₱1,234.57');
     expect(text('abc')).toBe('₱0.00');

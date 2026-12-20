@@ -14,6 +14,16 @@ describe('formatDecimalString', () => {
     expect(formatDecimalString(input)).toBe(expected);
   });
 
+  it.each([
+    ['01000.50', '1,000.50'],
+    ['000.5', '0.50'],
+    ['0', '0.00'],
+    ['-01000.50', '-1,000.50'],
+  ])('drops redundant leading zeros in %s, giving %s like formatCurrency', (input, expected) => {
+    expect(formatDecimalString(input)).toBe(expected);
+    expect(formatDecimalString(input)).toBe(formatCurrency(parseFloat(input)));
+  });
+
   it.each(['abc', '', '1.234', '1e3', '1,234.50', '.5'])('returns null for the non-decimal string "%s"', (input) => {
     expect(formatDecimalString(input)).toBeNull();
   });
