@@ -1,0 +1,414 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { NextRequest } from 'next/server';
+
+vi.mock('next/headers', () => ({
+  headers: vi.fn(() => Promise.resolve(new Headers())),
+}));
+
+vi.mock('@/lib/auth', () => ({
+  auth: { api: { getSession: vi.fn() } },
+}));
+
+vi.mock('@/lib/prisma', () => ({
+  db: {
+    recurringExpense: {
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    },
+    financialAccount: { count: vi.fn() },
+    expenseType: { count: vi.fn() },
+    expenseSubcategory: { findUnique: vi.fn() },
+  },
+}));
+
+import { GET, POST } from './route';
+import { PATCH, DELETE } from './[id]/route';
+import { auth } from '@/lib/auth';
+import { db } from '@/lib/prisma';
+
+// 2027-03-09 16:30 UTC is 2027-03-10 00:30 in the Philippines: the UTC day and the PH day differ,
+// so a route that used the UTC day as "today" would accept 2027-03-09 and compute different defaults.
+// 2027-03-10 is a Wednesday.
+const NOW = new Date('2027-03-09T16:30:00.000Z');
+const day = (s: string) => new Date(`${s}T00:00:00.000Z`);
+
+const mockSession = { user: { id: 'user-123' }, session: { id: 's' } };
+const CLIENT_ID = '3f2b8c4e-6d1a-4b7f-9e2c-8a5d0f1b2c3d';
+
+const createBody = {
+  name: 'Netflix',
+  amount: '549.00',
+  accountId: 'acc-1',
+  expenseTypeId: 'etype-1',
+  expenseSubcategoryId: null,
+  description: null,
+  frequency: 'MONTHLY',
+  dayOfWeek: null,
+  dayOfMonth: 15,
+  monthOfYear: null,
+};
+
+// Full edit body matching storedRule's schedule (monthly on the 15th).
+const editBody = { ...createBody };
+
+function storedRule(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'rule-1',
+    userId: 'user-123',
+    accountId: 'acc-1',
+    expenseTypeId: 'etype-1',
+    expenseSubcategoryId: null,
+    name: 'Netflix',
+    amount: '549.00',
+    description: null,
+    frequency: 'MONTHLY',
+    dayOfWeek: null,
+    dayOfMonth: 15,
+    monthOfYear: null,
+    nextChargeDate: day('2027-01-15'), // in the past: the cron has not caught up
+    lastPostedDate: null,
+    isPaused: false,
+    ...overrides,
+  };
+}
+
+function req(method: string, body?: unknown) {
+  return new NextRequest('http://localhost/api/recurring-expenses', {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+const idParams = { params: Promise.resolve({ id: 'rule-1' }) };
+
+const createData = () => vi.mocked(db.recurringExpense.create).mock.calls[0][0].data as any;
+const updateArgs = () => vi.mocked(db.recurringExpense.update).mock.calls[0][0] as any;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  vi.mocked(auth.api.getSession).mockResolvedValue(mockSession as any);
+  vi.mocked(db.financialAccount.count as any).mockResolvedValue(1);
+  vi.mocked(db.expenseType.count as any).mockResolvedValue(1);
+  vi.mocked(db.recurringExpense.create as any).mockImplementation(async (args: any) => ({
+    id: 'rule-new',
+    ...args.data,
+  }));
+  vi.mocked(db.recurringExpense.update as any).mockImplementation(async (args: any) => ({
+    id: 'rule-1',
+    ...args.data,
+  }));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('session checks (AC17)', () => {
+  it.each([
+    ['GET', () => GET()],
+    ['POST', () => POST(req('POST', createBody))],
+    ['PATCH', () => PATCH(req('PATCH', editBody), idParams)],
+    ['DELETE', () => DELETE(req('DELETE'), idParams)],
+  ])('%s returns 401 without a session and touches no rule', async (_method, call) => {
+    vi.mocked(auth.api.getSession).mockResolvedValue(null as any);
+    expect((await call()).status).toBe(401);
+    expect(db.recurringExpense.findMany).not.toHaveBeenCalled();
+    expect(db.recurringExpense.create).not.toHaveBeenCalled();
+    expect(db.recurringExpense.update).not.toHaveBeenCalled();
+    expect(db.recurringExpense.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/recurring-expenses', () => {
+  it('reads only the signed-in user rules and returns exactly that query result', async () => {
+    const rows = [{ id: 'r1', name: 'Netflix' }, { id: 'r2', name: 'Gym' }];
+    vi.mocked(db.recurringExpense.findMany as any).mockResolvedValue(rows);
+
+    const res = await GET();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(rows);
+    expect(vi.mocked(db.recurringExpense.findMany).mock.calls[0][0]).toMatchObject({
+      where: { userId: 'user-123' },
+    });
+  });
+});
+
+describe('POST /api/recurring-expenses (AC1, AC2)', () => {
+  it('creates the rule with an explicitly chosen occurrence stored as sent', async () => {
+    const res = await POST(req('POST', { ...createBody, nextChargeDate: '2027-04-15' }));
+
+    expect(res.status).toBe(201);
+    expect(createData()).toMatchObject({
+      userId: 'user-123',
+      accountId: 'acc-1',
+      expenseTypeId: 'etype-1',
+      name: 'Netflix',
+      amount: '549.00',
+      frequency: 'MONTHLY',
+      dayOfMonth: 15,
+      dayOfWeek: null,
+      monthOfYear: null,
+      nextChargeDate: day('2027-04-15'),
+      lastPostedDate: null,
+      isPaused: false,
+    });
+    expect((await res.json()).id).toBe('rule-new');
+  });
+
+  it('defaults the next charge date to the first occurrence on or after today in PH', async () => {
+    // PH today is Mar 10; the UTC day is still Mar 9.
+    await POST(req('POST', { ...createBody, dayOfMonth: 10 }));
+    expect(createData().nextChargeDate).toEqual(day('2027-03-10'));
+  });
+
+  it('defaults to next month when this month occurrence has passed', async () => {
+    await POST(req('POST', { ...createBody, dayOfMonth: 9 }));
+    expect(createData().nextChargeDate).toEqual(day('2027-04-09'));
+  });
+
+  it.each([
+    ['a date before today (PH)', { dayOfMonth: 9, nextChargeDate: '2027-03-09' }],
+    ['a date off the schedule', { nextChargeDate: '2027-03-16' }],
+    ['an impossible rollover date', { dayOfMonth: 3, nextChargeDate: '2027-02-31' }],
+    ['an unparsable date', { nextChargeDate: '2027-13-01' }],
+    ['a zero amount', { amount: '0' }],
+    ['an amount with 3 decimal places', { amount: '1.234' }],
+    ['weekly without a day of week', { frequency: 'WEEKLY', dayOfMonth: null, dayOfWeek: null }],
+    ['monthly without a day of month', { dayOfMonth: null }],
+    ['yearly Apr 31', { frequency: 'YEARLY', monthOfYear: 4, dayOfMonth: 31 }],
+  ])('returns 400 and creates nothing for %s', async (_label, overrides) => {
+    const res = await POST(req('POST', { ...createBody, ...overrides }));
+    expect(res.status).toBe(400);
+    expect(db.recurringExpense.create).not.toHaveBeenCalled();
+  });
+
+  it('returns 200 with the existing rule, creating no second row, when the client id already exists for this user', async () => {
+    const existing = { id: CLIENT_ID, name: 'Netflix', userId: 'user-123' };
+    vi.mocked(db.recurringExpense.create as any).mockRejectedValue(
+      Object.assign(new Error('unique'), { code: 'P2002' })
+    );
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(existing);
+
+    const res = await POST(req('POST', { ...createBody, id: CLIENT_ID }));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(existing);
+    expect(createData().id).toBe(CLIENT_ID);
+    expect(db.recurringExpense.create).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(db.recurringExpense.findFirst).mock.calls[0][0]).toMatchObject({
+      where: { id: CLIENT_ID, userId: 'user-123' },
+    });
+  });
+
+  it('returns 409 when the client id belongs to another user', async () => {
+    vi.mocked(db.recurringExpense.create as any).mockRejectedValue(
+      Object.assign(new Error('unique'), { code: 'P2002' })
+    );
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(null);
+
+    const res = await POST(req('POST', { ...createBody, id: CLIENT_ID }));
+
+    expect(res.status).toBe(409);
+  });
+});
+
+describe('POST ownership (AC17)', () => {
+  it("returns 404 and creates nothing for another user's account", async () => {
+    vi.mocked(db.financialAccount.count as any).mockResolvedValue(0);
+    const res = await POST(req('POST', createBody));
+    expect(res.status).toBe(404);
+    expect(db.recurringExpense.create).not.toHaveBeenCalled();
+    expect(vi.mocked(db.financialAccount.count).mock.calls[0][0]).toMatchObject({
+      where: { userId: 'user-123' },
+    });
+  });
+
+  it("returns 404 and creates nothing for another user's category", async () => {
+    vi.mocked(db.expenseType.count as any).mockResolvedValue(0);
+    const res = await POST(req('POST', createBody));
+    expect(res.status).toBe(404);
+    expect(db.recurringExpense.create).not.toHaveBeenCalled();
+    expect(vi.mocked(db.expenseType.count).mock.calls[0][0]).toMatchObject({
+      where: { userId: 'user-123' },
+    });
+  });
+
+  it("returns 404 and creates nothing for another user's subcategory", async () => {
+    vi.mocked(db.expenseSubcategory.findUnique as any).mockResolvedValue(null);
+    const res = await POST(req('POST', { ...createBody, expenseSubcategoryId: 'sub-foreign' }));
+    expect(res.status).toBe(404);
+    expect(db.recurringExpense.create).not.toHaveBeenCalled();
+    expect(vi.mocked(db.expenseSubcategory.findUnique).mock.calls[0][0]).toMatchObject({
+      where: { id: 'sub-foreign', userId: 'user-123' },
+    });
+  });
+});
+
+describe('PATCH /api/recurring-expenses/[id] edit (AC4)', () => {
+  it('a rename and amount change on a rule with a past next date succeeds and leaves the date untouched', async () => {
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(storedRule());
+
+    const res = await PATCH(req('PATCH', { ...editBody, name: 'Netflix Premium', amount: '649.00' }), idParams);
+
+    expect(res.status).toBe(200);
+    expect(updateArgs().where).toEqual({ id: 'rule-1', userId: 'user-123' });
+    expect(updateArgs().data).toMatchObject({
+      name: 'Netflix Premium',
+      amount: '649.00',
+      nextChargeDate: day('2027-01-15'),
+    });
+  });
+
+  it('a schedule change without a date recomputes to the first new occurrence on or after today', async () => {
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(storedRule());
+
+    await PATCH(req('PATCH', { ...editBody, dayOfMonth: 10 }), idParams);
+
+    expect(updateArgs().data.nextChargeDate).toEqual(day('2027-03-10'));
+  });
+
+  it('a schedule change without a date skips occurrences on or before lastPostedDate', async () => {
+    // Charged today (Wed Mar 10); moving to weekly Wednesday must not land on today again.
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(
+      storedRule({ nextChargeDate: day('2027-04-15'), lastPostedDate: day('2027-03-10') })
+    );
+
+    await PATCH(req('PATCH', { ...editBody, frequency: 'WEEKLY', dayOfWeek: 3, dayOfMonth: null }), idParams);
+
+    expect(updateArgs().data).toMatchObject({
+      frequency: 'WEEKLY',
+      dayOfWeek: 3,
+      dayOfMonth: null,
+      nextChargeDate: day('2027-03-17'),
+    });
+  });
+
+  it('a sent valid date is stored as sent', async () => {
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(storedRule());
+
+    const res = await PATCH(req('PATCH', { ...editBody, nextChargeDate: '2027-05-15' }), idParams);
+
+    expect(res.status).toBe(200);
+    expect(updateArgs().data.nextChargeDate).toEqual(day('2027-05-15'));
+  });
+
+  it.each([
+    ['before today (PH)', storedRule({ dayOfMonth: 9 }), { dayOfMonth: 9, nextChargeDate: '2027-03-09' }],
+    ['off the schedule', storedRule(), { nextChargeDate: '2027-03-16' }],
+    ['an impossible rollover date', storedRule({ dayOfMonth: 3 }), { dayOfMonth: 3, nextChargeDate: '2027-02-31' }],
+    ['an unparsable date', storedRule(), { nextChargeDate: '2027-01-32' }],
+    [
+      'on the lastPostedDate',
+      storedRule({ dayOfMonth: 10, nextChargeDate: day('2027-04-10'), lastPostedDate: day('2027-03-10') }),
+      { dayOfMonth: 10, nextChargeDate: '2027-03-10' },
+    ],
+  ])('returns 400 and writes nothing for a sent date %s', async (_label, stored, overrides) => {
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(stored);
+
+    const res = await PATCH(req('PATCH', { ...editBody, ...overrides }), idParams);
+
+    expect(res.status).toBe(400);
+    expect(db.recurringExpense.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('PATCH /api/recurring-expenses/[id] pause and resume (AC5)', () => {
+  it('pausing sets isPaused and keeps the next charge date', async () => {
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(
+      storedRule({ nextChargeDate: day('2027-03-15') })
+    );
+
+    const res = await PATCH(req('PATCH', { isPaused: true }), idParams);
+
+    expect(res.status).toBe(200);
+    expect(updateArgs().where).toEqual({ id: 'rule-1', userId: 'user-123' });
+    expect(updateArgs().data).toEqual({ isPaused: true });
+  });
+
+  it('resuming moves the next date to the first occurrence on or after today, skipping paused occurrences', async () => {
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(
+      storedRule({ isPaused: true, nextChargeDate: day('2027-01-15'), lastPostedDate: day('2026-12-15') })
+    );
+
+    await PATCH(req('PATCH', { isPaused: false }), idParams);
+
+    expect(updateArgs().data).toEqual({ isPaused: false, nextChargeDate: day('2027-03-15') });
+  });
+
+  it('resuming never lands on or before lastPostedDate', async () => {
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(
+      storedRule({
+        isPaused: true,
+        frequency: 'WEEKLY',
+        dayOfWeek: 3,
+        dayOfMonth: null,
+        nextChargeDate: day('2027-03-17'),
+        lastPostedDate: day('2027-03-10'),
+      })
+    );
+
+    await PATCH(req('PATCH', { isPaused: false }), idParams);
+
+    expect(updateArgs().data).toEqual({ isPaused: false, nextChargeDate: day('2027-03-17') });
+  });
+});
+
+describe('PATCH and DELETE ownership (AC17)', () => {
+  it("PATCH of another user's rule returns 404 and writes nothing", async () => {
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(null);
+
+    const res = await PATCH(req('PATCH', editBody), idParams);
+
+    expect(res.status).toBe(404);
+    expect(db.recurringExpense.update).not.toHaveBeenCalled();
+    expect(vi.mocked(db.recurringExpense.findFirst).mock.calls[0][0]).toMatchObject({
+      where: { id: 'rule-1', userId: 'user-123' },
+    });
+  });
+
+  it("pause of another user's rule returns 404 and writes nothing", async () => {
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(null);
+    const res = await PATCH(req('PATCH', { isPaused: true }), idParams);
+    expect(res.status).toBe(404);
+    expect(db.recurringExpense.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['account', () => vi.mocked(db.financialAccount.count as any).mockResolvedValue(0), {}],
+    ['category', () => vi.mocked(db.expenseType.count as any).mockResolvedValue(0), {}],
+    [
+      'subcategory',
+      () => vi.mocked(db.expenseSubcategory.findUnique as any).mockResolvedValue(null),
+      { expenseSubcategoryId: 'sub-foreign' },
+    ],
+  ])("an edit with another user's %s returns 404 and writes nothing", async (_ref, arrange, overrides) => {
+    vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(storedRule());
+    arrange();
+
+    const res = await PATCH(req('PATCH', { ...editBody, ...overrides }), idParams);
+
+    expect(res.status).toBe(404);
+    expect(db.recurringExpense.update).not.toHaveBeenCalled();
+  });
+
+  it("DELETE of another user's rule returns 404", async () => {
+    vi.mocked(db.recurringExpense.delete as any).mockRejectedValue(
+      Object.assign(new Error('not found'), { code: 'P2025' })
+    );
+
+    const res = await DELETE(req('DELETE'), idParams);
+
+    expect(res.status).toBe(404);
+    expect(vi.mocked(db.recurringExpense.delete).mock.calls[0][0]).toEqual({
+      where: { id: 'rule-1', userId: 'user-123' },
+    });
+  });
+});
