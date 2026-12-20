@@ -178,6 +178,7 @@ export const useExpenseTypesQuery = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.budgets });
       queryClient.invalidateQueries({ queryKey: ['budgetStatus'] });
+      queryClient.invalidateQueries({ queryKey: ['recurringExpenses'] });
     },
   });
 
@@ -208,6 +209,7 @@ export const useExpenseTypesQuery = () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.budgets });
       queryClient.invalidateQueries({ queryKey: ['expenseTransactions'] });
       queryClient.invalidateQueries({ queryKey: ['budgetStatus'] });
+      queryClient.invalidateQueries({ queryKey: ['recurringExpenses'] });
     }
   })
 
