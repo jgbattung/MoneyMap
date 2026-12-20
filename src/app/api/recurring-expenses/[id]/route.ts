@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { findUnownedRef } from "@/lib/ownership";
 import {
   RecurringExpensePauseSchema,
@@ -55,7 +56,7 @@ export async function PATCH(
 
     const edit = updateResult?.success ? updateResult.data : null;
 
-    const [stored, unownedRef, subcategory] = await Promise.all([
+    const [firstStored, unownedRef, subcategory] = await Promise.all([
       db.recurringExpense.findFirst({ where: { id, userId }, include: ruleInclude }),
       edit
         ? findUnownedRef(userId, { accountIds: [edit.accountId], expenseTypeId: edit.expenseTypeId })
@@ -65,86 +66,113 @@ export async function PATCH(
         : Promise.resolve(null),
     ]);
 
-    if (!stored) {
+    if (!firstStored) {
       return NextResponse.json({ error: 'Recurring expense not found' }, { status: 404 });
     }
 
-    const today = phToday();
-    const storedSchedule: Schedule = {
-      frequency: stored.frequency,
-      dayOfWeek: stored.dayOfWeek,
-      dayOfMonth: stored.dayOfMonth,
-      monthOfYear: stored.monthOfYear,
-    };
-
-    if (pauseResult.success) {
-      const { isPaused } = pauseResult.data;
-      if (isPaused === stored.isPaused) {
-        return NextResponse.json(stored, { status: 200 });
+    if (!pauseResult.success) {
+      if (!edit) {
+        return NextResponse.json({ error: 'Validation failed' }, { status: 400 });
       }
 
-      const rule = await db.recurringExpense.update({
-        where: { id, userId },
-        data: isPaused
+      if (unownedRef) {
+        return NextResponse.json({ error: unownedRef }, { status: 404 });
+      }
+
+      if (edit.expenseSubcategoryId) {
+        if (!subcategory) {
+          return NextResponse.json({ error: 'Subcategory not found' }, { status: 404 });
+        }
+        if (subcategory.expenseTypeId !== edit.expenseTypeId) {
+          return NextResponse.json(
+            { error: 'Subcategory does not belong to the selected expense type' },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
+    const today = phToday();
+    const newSchedule = edit ? normalizeSchedule(edit) : null;
+
+    // Compare-and-set: the write only matches while every stored field the
+    // computation read is unchanged; a concurrent change makes it miss (P2025).
+    let stored = firstStored;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) {
+        const reread = await db.recurringExpense.findFirst({ where: { id, userId }, include: ruleInclude });
+        if (!reread) {
+          return NextResponse.json({ error: 'Recurring expense not found' }, { status: 404 });
+        }
+        stored = reread;
+      }
+
+      const storedSchedule: Schedule = {
+        frequency: stored.frequency,
+        dayOfWeek: stored.dayOfWeek,
+        dayOfMonth: stored.dayOfMonth,
+        monthOfYear: stored.monthOfYear,
+      };
+
+      let data: Prisma.RecurringExpenseUncheckedUpdateInput;
+      if (pauseResult.success) {
+        const { isPaused } = pauseResult.data;
+        if (isPaused === stored.isPaused) {
+          return NextResponse.json(stored, { status: 200 });
+        }
+        data = isPaused
           ? { isPaused: true }
           : {
               isPaused: false,
               nextChargeDate: firstChargeDate(storedSchedule, today, stored.lastPostedDate),
-            },
-        include: ruleInclude,
-      });
-      return NextResponse.json(rule, { status: 200 });
-    }
-
-    if (!edit) {
-      return NextResponse.json({ error: 'Validation failed' }, { status: 400 });
-    }
-
-    if (unownedRef) {
-      return NextResponse.json({ error: unownedRef }, { status: 404 });
-    }
-
-    if (edit.expenseSubcategoryId) {
-      if (!subcategory) {
-        return NextResponse.json({ error: 'Subcategory not found' }, { status: 404 });
+            };
+      } else {
+        let nextChargeDate: Date = stored.nextChargeDate;
+        if (edit!.nextChargeDate) {
+          nextChargeDate = parseDateOnly(edit!.nextChargeDate);
+          const dateError = nextChargeDateError(newSchedule!, nextChargeDate, today, stored.lastPostedDate);
+          if (dateError) {
+            return NextResponse.json({ error: dateError }, { status: 400 });
+          }
+        } else if (!scheduleEquals(newSchedule!, storedSchedule)) {
+          nextChargeDate = firstChargeDate(newSchedule!, today, stored.lastPostedDate);
+        }
+        data = {
+          name: edit!.name,
+          amount: edit!.amount,
+          accountId: edit!.accountId,
+          expenseTypeId: edit!.expenseTypeId,
+          expenseSubcategoryId: edit!.expenseSubcategoryId ?? null,
+          description: edit!.description ?? null,
+          ...newSchedule!,
+          nextChargeDate,
+        };
       }
-      if (subcategory.expenseTypeId !== edit.expenseTypeId) {
-        return NextResponse.json(
-          { error: 'Subcategory does not belong to the selected expense type' },
-          { status: 400 }
-        );
+
+      try {
+        const rule = await db.recurringExpense.update({
+          where: {
+            id,
+            userId,
+            isPaused: stored.isPaused,
+            frequency: stored.frequency,
+            dayOfWeek: stored.dayOfWeek,
+            dayOfMonth: stored.dayOfMonth,
+            monthOfYear: stored.monthOfYear,
+            nextChargeDate: stored.nextChargeDate,
+            lastPostedDate: stored.lastPostedDate,
+          },
+          data,
+          include: ruleInclude,
+        });
+        return NextResponse.json(rule, { status: 200 });
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'P2025') continue;
+        throw error;
       }
     }
 
-    const newSchedule = normalizeSchedule(edit);
-
-    let nextChargeDate: Date = stored.nextChargeDate;
-    if (edit.nextChargeDate) {
-      nextChargeDate = parseDateOnly(edit.nextChargeDate);
-      const dateError = nextChargeDateError(newSchedule, nextChargeDate, today, stored.lastPostedDate);
-      if (dateError) {
-        return NextResponse.json({ error: dateError }, { status: 400 });
-      }
-    } else if (!scheduleEquals(newSchedule, storedSchedule)) {
-      nextChargeDate = firstChargeDate(newSchedule, today, stored.lastPostedDate);
-    }
-
-    const rule = await db.recurringExpense.update({
-      where: { id, userId },
-      data: {
-        name: edit.name,
-        amount: edit.amount,
-        accountId: edit.accountId,
-        expenseTypeId: edit.expenseTypeId,
-        expenseSubcategoryId: edit.expenseSubcategoryId ?? null,
-        description: edit.description ?? null,
-        ...newSchedule,
-        nextChargeDate,
-      },
-      include: ruleInclude,
-    });
-
-    return NextResponse.json(rule, { status: 200 });
+    return NextResponse.json({ error: 'Recurring expense changed, try again' }, { status: 409 });
   } catch (error) {
     console.error('Error updating recurring expense: ', error);
 
