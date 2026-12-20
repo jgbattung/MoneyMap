@@ -145,6 +145,11 @@ describe('monthlyRecurringTotal (AC7)', () => {
     expect(total).toBe(13);
   });
 
+  it('rounds an exact half-cent up (yearly 1201.86 is 100.155 a month)', () => {
+    // Regression F13: (1201.86 / 12) * 100 is 10015.4999... in floating point and rounded down to 100.15.
+    expect(monthlyRecurringTotal([{ amount: '1201.86', frequency: 'YEARLY', isPaused: false }])).toBe(100.16);
+  });
+
   it('is zero when every rule is paused', () => {
     expect(monthlyRecurringTotal([{ amount: '500.00', frequency: 'MONTHLY', isPaused: true }])).toBe(0);
   });

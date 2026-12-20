@@ -90,7 +90,19 @@ function renderForm(rule?: RecurringExpense) {
   );
 }
 
-const dateButton = () => screen.getByRole('button', { name: /\d{4}$/ });
+function mockApi() {
+  mockFetch.mockReset();
+  mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+    if (init?.method === 'POST' || init?.method === 'PATCH') return respond({ id: 'rule-1' });
+    if (url.startsWith('/api/accounts')) return respond([{ id: 'acc-1', name: 'BPI' }]);
+    if (url.startsWith('/api/cards')) return respond([]);
+    if (url.startsWith('/api/expense-types')) return respond([{ id: 'etype-1', name: 'Bills', subcategories: [] }]);
+    return respond([]);
+  });
+}
+
+// The date trigger, by the date it shows (its accessible name also carries the field label).
+const dateButton = () => screen.getByText(/^[A-Z][a-z]+ \d{1,2}, \d{4}$/, { selector: 'button' });
 const selectHolding = (optionName: string) =>
   screen.getByRole('option', { name: optionName }).closest('select') as HTMLSelectElement;
 const enabledDays = () =>
@@ -141,14 +153,7 @@ describe.each(TIMEZONES)('RecurringExpenseForm next charge date in %s (AC2, AC4)
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
-    mockFetch.mockReset();
-    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
-      if (init?.method === 'POST' || init?.method === 'PATCH') return respond({ id: 'rule-1' });
-      if (url.startsWith('/api/accounts')) return respond([{ id: 'acc-1', name: 'BPI' }]);
-      if (url.startsWith('/api/cards')) return respond([]);
-      if (url.startsWith('/api/expense-types')) return respond([{ id: 'etype-1', name: 'Bills', subcategories: [] }]);
-      return respond([]);
-    });
+    mockApi();
   });
 
   afterEach(() => {
@@ -221,5 +226,33 @@ describe.each(TIMEZONES)('RecurringExpenseForm next charge date in %s (AC2, AC4)
 
     await waitFor(() => expect(writes('PATCH')).toHaveLength(1));
     expect(writes('PATCH')[0].body.nextChargeDate).toBe('2027-04-15');
+  });
+});
+
+describe('RecurringExpenseForm next charge date label (Regression F14)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    mockApi();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('the date trigger is found by its field label and its name also carries the shown date', () => {
+    renderForm(rule());
+
+    const trigger = screen.getByRole('button', { name: /^next charge date/i });
+    expect(trigger.textContent).toBe('January 15, 2027');
+    // Browsers name an element that lists itself in aria-labelledby from its own content
+    // (accname 2B then 2F); dom-accessibility-api drops that self-reference, so the full name
+    // is assembled here from the referenced elements, in order, as a browser does.
+    const name = (trigger.getAttribute('aria-labelledby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ');
+    expect(name).toBe('Next charge date January 15, 2027');
   });
 });

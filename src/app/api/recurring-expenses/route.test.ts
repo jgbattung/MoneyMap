@@ -163,6 +163,38 @@ describe('POST /api/recurring-expenses (AC1, AC2)', () => {
     expect((await res.json()).id).toBe('rule-new');
   });
 
+  it.each([
+    [
+      'weekly on Friday',
+      { frequency: 'WEEKLY', dayOfWeek: 5, dayOfMonth: null, monthOfYear: null },
+      { frequency: 'WEEKLY', dayOfWeek: 5, dayOfMonth: null, monthOfYear: null, nextChargeDate: day('2027-03-12') },
+    ],
+    [
+      'yearly on Jun 30',
+      { frequency: 'YEARLY', dayOfWeek: null, dayOfMonth: 30, monthOfYear: 6 },
+      { frequency: 'YEARLY', dayOfWeek: null, dayOfMonth: 30, monthOfYear: 6, nextChargeDate: day('2027-06-30') },
+    ],
+  ])('creates a %s rule with its owned subcategory and notes', async (_label, schedule, expected) => {
+    vi.mocked(db.expenseSubcategory.findUnique as any).mockResolvedValue({
+      id: 'sub-1',
+      expenseTypeId: 'etype-1',
+      userId: 'user-123',
+    });
+
+    const res = await POST(
+      req('POST', { ...createBody, ...schedule, expenseSubcategoryId: 'sub-1', description: 'Family plan' })
+    );
+
+    expect(res.status).toBe(201);
+    expect(createData()).toMatchObject({
+      ...expected,
+      userId: 'user-123',
+      expenseSubcategoryId: 'sub-1',
+      description: 'Family plan',
+    });
+    expect(await res.json()).toMatchObject({ id: 'rule-new', expenseSubcategoryId: 'sub-1', description: 'Family plan' });
+  });
+
   it('defaults the next charge date to the first occurrence on or after today in PH', async () => {
     // PH today is Mar 10; the UTC day is still Mar 9.
     await POST(req('POST', { ...createBody, dayOfMonth: 10 }));
@@ -177,7 +209,9 @@ describe('POST /api/recurring-expenses (AC1, AC2)', () => {
   it.each([
     ['a date before today (PH)', { dayOfMonth: 9, nextChargeDate: '2027-03-09' }],
     ['a date off the schedule', { nextChargeDate: '2027-03-16' }],
-    ['an impossible rollover date', { dayOfMonth: 3, nextChargeDate: '2027-02-31' }],
+    // Apr 31 rolls over to May 1: after PH today and on the day-1 schedule, so only the
+    // calendar round-trip check rejects it.
+    ['an impossible rollover date', { dayOfMonth: 1, nextChargeDate: '2027-04-31' }],
     ['an unparsable date', { nextChargeDate: '2027-13-01' }],
     ['a zero amount', { amount: '0' }],
     ['an amount with 3 decimal places', { amount: '1.234' }],
@@ -259,7 +293,7 @@ describe('PATCH /api/recurring-expenses/[id] edit (AC4)', () => {
     const res = await PATCH(req('PATCH', { ...editBody, name: 'Netflix Premium', amount: '649.00' }), idParams);
 
     expect(res.status).toBe(200);
-    expect(updateArgs().where).toEqual({ id: 'rule-1', userId: 'user-123' });
+    expect(updateArgs().where).toMatchObject({ id: 'rule-1', userId: 'user-123' });
     expect(updateArgs().data).toMatchObject({
       name: 'Netflix Premium',
       amount: '649.00',
@@ -303,7 +337,8 @@ describe('PATCH /api/recurring-expenses/[id] edit (AC4)', () => {
   it.each([
     ['before today (PH)', storedRule({ dayOfMonth: 9 }), { dayOfMonth: 9, nextChargeDate: '2027-03-09' }],
     ['off the schedule', storedRule(), { nextChargeDate: '2027-03-16' }],
-    ['an impossible rollover date', storedRule({ dayOfMonth: 3 }), { dayOfMonth: 3, nextChargeDate: '2027-02-31' }],
+    // Apr 31 rolls over to May 1, a future day-1 occurrence: only the round-trip check rejects it.
+    ['an impossible rollover date', storedRule({ dayOfMonth: 1 }), { dayOfMonth: 1, nextChargeDate: '2027-04-31' }],
     ['an unparsable date', storedRule(), { nextChargeDate: '2027-01-32' }],
     [
       'on the lastPostedDate',
@@ -329,7 +364,7 @@ describe('PATCH /api/recurring-expenses/[id] pause and resume (AC5)', () => {
     const res = await PATCH(req('PATCH', { isPaused: true }), idParams);
 
     expect(res.status).toBe(200);
-    expect(updateArgs().where).toEqual({ id: 'rule-1', userId: 'user-123' });
+    expect(updateArgs().where).toMatchObject({ id: 'rule-1', userId: 'user-123' });
     expect(updateArgs().data).toEqual({ isPaused: true });
   });
 
@@ -361,6 +396,64 @@ describe('PATCH /api/recurring-expenses/[id] pause and resume (AC5)', () => {
   });
 });
 
+describe('PATCH under a concurrent change (Regression F12)', () => {
+  // A one-row fake of the persistence boundary with compare-and-set semantics: `update`
+  // matches only when every field in its `where` equals the current row, else throws P2025
+  // like Prisma. `onRead` simulates another request committing right after PATCH's read.
+  function fakeRow(initial: Record<string, unknown>, onRead: (row: Record<string, any>) => void) {
+    const row: Record<string, any> = { ...initial };
+    const same = (a: unknown, b: unknown) =>
+      a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b;
+    vi.mocked(db.recurringExpense.findFirst as any).mockImplementation(async () => {
+      const snapshot = { ...row };
+      onRead(row);
+      return snapshot;
+    });
+    vi.mocked(db.recurringExpense.update as any).mockImplementation(async ({ where, data }: any) => {
+      if (!Object.entries(where).every(([k, v]) => same(row[k], v))) {
+        throw Object.assign(new Error('Record to update not found'), { code: 'P2025' });
+      }
+      Object.assign(row, data);
+      return { ...row };
+    });
+    return row;
+  }
+
+  it('a resume that read the old schedule recomputes from the edited row, so the next date is on the current schedule', async () => {
+    // Paused weekly Monday. Right after the resume reads it, an edit commits monthly on the 20th.
+    // Computed from the stale read the resume would store Mon Mar 15; from the current row, Mar 20.
+    let reads = 0;
+    const row = fakeRow(
+      storedRule({ isPaused: true, frequency: 'WEEKLY', dayOfWeek: 1, dayOfMonth: null, nextChargeDate: day('2027-02-01') }),
+      (current) => {
+        if (reads++ === 0) {
+          Object.assign(current, { frequency: 'MONTHLY', dayOfWeek: null, dayOfMonth: 20, nextChargeDate: day('2027-03-20') });
+        }
+      }
+    );
+
+    const res = await PATCH(req('PATCH', { isPaused: false }), idParams);
+
+    expect(res.status).toBe(200);
+    expect(row).toMatchObject({ isPaused: false, frequency: 'MONTHLY', dayOfMonth: 20 });
+    expect(row.nextChargeDate).toEqual(day('2027-03-20'));
+  });
+
+  it('returns 409 and writes nothing when the rule changes before each of 3 attempts', async () => {
+    let reads = 0;
+    const row = fakeRow(storedRule({ isPaused: true }), (current) => {
+      reads++;
+      current.nextChargeDate = day(`2027-0${3 + reads}-15`); // another writer moves it every time
+    });
+
+    const res = await PATCH(req('PATCH', { isPaused: false }), idParams);
+
+    expect(res.status).toBe(409);
+    expect(db.recurringExpense.update).toHaveBeenCalledTimes(3);
+    expect(row.isPaused).toBe(true);
+  });
+});
+
 describe('PATCH and DELETE ownership (AC17)', () => {
   it("PATCH of another user's rule returns 404 and writes nothing", async () => {
     vi.mocked(db.recurringExpense.findFirst as any).mockResolvedValue(null);
@@ -386,7 +479,11 @@ describe('PATCH and DELETE ownership (AC17)', () => {
     ['category', () => vi.mocked(db.expenseType.count as any).mockResolvedValue(0), {}],
     [
       'subcategory',
-      () => vi.mocked(db.expenseSubcategory.findUnique as any).mockResolvedValue(null),
+      // The subcategory exists under another user: only a lookup scoped to the caller misses it.
+      () =>
+        vi.mocked(db.expenseSubcategory.findUnique as any).mockImplementation(async ({ where }: any) =>
+          where.userId === 'user-123' ? null : { id: 'sub-foreign', expenseTypeId: 'etype-1', userId: 'user-999' }
+        ),
       { expenseSubcategoryId: 'sub-foreign' },
     ],
   ])("an edit with another user's %s returns 404 and writes nothing", async (_ref, arrange, overrides) => {
