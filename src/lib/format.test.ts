@@ -1,5 +1,23 @@
 import { describe, it, expect } from 'vitest';
-import { formatCurrency } from './format';
+import { formatCurrency, formatDecimalString } from './format';
+
+describe('formatDecimalString', () => {
+  it.each([
+    ['86666666666666.49', '86,666,666,666,666.49'],
+    ['1234.5', '1,234.50'],
+    ['200', '200.00'],
+    ['999', '999.00'],
+    ['1000', '1,000.00'],
+    ['0.00', '0.00'],
+    ['-1234567.5', '-1,234,567.50'],
+  ])('formats %s from its digits as %s', (input, expected) => {
+    expect(formatDecimalString(input)).toBe(expected);
+  });
+
+  it.each(['abc', '', '1.234', '1e3', '1,234.50', '.5'])('returns null for the non-decimal string "%s"', (input) => {
+    expect(formatDecimalString(input)).toBeNull();
+  });
+});
 
 describe('formatCurrency', () => {
   // Happy path — typical positive amounts

@@ -94,6 +94,20 @@ describe('Recurring page (AC7)', () => {
     expect(total.classList.contains('text-numeric')).toBe(true);
   });
 
+  it('shows a total beyond double precision exactly to the centavo', async () => {
+    // Regression F20: two weekly 9999999999999.98 rules total 86666666666666.49 a month.
+    const big = [
+      { ...rules[1], id: 'b1', amount: '9999999999999.98' },
+      { ...rules[1], id: 'b2', amount: '9999999999999.98' },
+    ];
+    mockFetch.mockImplementation((url: string) =>
+      Promise.resolve({ ok: true, json: async () => (url === '/api/recurring-expenses' ? big : []) }),
+    );
+    renderPage();
+
+    expect(await screen.findByText('₱86,666,666,666,666.49')).toBeTruthy();
+  });
+
   it('lists each rule with its account, schedule in words, next date or Paused, and last charged date', async () => {
     renderPage();
 

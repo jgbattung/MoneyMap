@@ -132,7 +132,7 @@ describe('monthlyRecurringTotal (AC7)', () => {
       { amount: '1200.00', frequency: 'YEARLY', isPaused: false }, // 100
       { amount: '99999.00', frequency: 'MONTHLY', isPaused: true },
     ]);
-    expect(total).toBe(1533.33);
+    expect(total).toBe('1533.33');
   });
 
   it('rounds the sum once, not each rule', () => {
@@ -142,19 +142,28 @@ describe('monthlyRecurringTotal (AC7)', () => {
       { amount: '1.00', frequency: 'WEEKLY', isPaused: false },
       { amount: '1.00', frequency: 'WEEKLY', isPaused: false },
     ]);
-    expect(total).toBe(13);
+    expect(total).toBe('13.00');
   });
 
   it('rounds an exact half-cent up (yearly 1201.86 is 100.155 a month)', () => {
     // Regression F13: (1201.86 / 12) * 100 is 10015.4999... in floating point and rounded down to 100.15.
-    expect(monthlyRecurringTotal([{ amount: '1201.86', frequency: 'YEARLY', isPaused: false }])).toBe(100.16);
+    expect(monthlyRecurringTotal([{ amount: '1201.86', frequency: 'YEARLY', isPaused: false }])).toBe('100.16');
   });
 
   it('is exact at the largest Decimal(15,2) amount (weekly 9999999999999.99 is 43333333333333.29 a month)', () => {
     // Regression F18: 999999999999999 centavos x 52 exceeds Number.MAX_SAFE_INTEGER, so Number
     // arithmetic loses the last digits and displays 43333333333333.30.
     const total = monthlyRecurringTotal([{ amount: '9999999999999.99', frequency: 'WEEKLY', isPaused: false }]);
-    expect(total.toFixed(2)).toBe('43333333333333.29');
+    expect(total).toBe('43333333333333.29');
+  });
+
+  it('is exact for a sum of valid rules beyond double precision (two weekly 9999999999999.98)', () => {
+    // Regression F20: the rounded centavos converted through Number give 86666666666666.48.
+    const total = monthlyRecurringTotal([
+      { amount: '9999999999999.98', frequency: 'WEEKLY', isPaused: false },
+      { amount: '9999999999999.98', frequency: 'WEEKLY', isPaused: false },
+    ]);
+    expect(total).toBe('86666666666666.49');
   });
 
   it('reads Decimal strings without trailing zeros as whole pesos and tenths', () => {
@@ -163,10 +172,10 @@ describe('monthlyRecurringTotal (AC7)', () => {
       { amount: '100.5', frequency: 'MONTHLY', isPaused: false },
       { amount: '200', frequency: 'MONTHLY', isPaused: false },
     ]);
-    expect(total).toBe(300.5);
+    expect(total).toBe('300.50');
   });
 
   it('is zero when every rule is paused', () => {
-    expect(monthlyRecurringTotal([{ amount: '500.00', frequency: 'MONTHLY', isPaused: true }])).toBe(0);
+    expect(monthlyRecurringTotal([{ amount: '500.00', frequency: 'MONTHLY', isPaused: true }])).toBe('0.00');
   });
 });
