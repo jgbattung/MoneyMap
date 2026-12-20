@@ -4,3 +4,11 @@ export function formatCurrency(amount: number): string {
     maximumFractionDigits: 2,
   });
 }
+
+export function formatDecimalString(value: string): string | null {
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value);
+  if (!match) return null;
+  const [, sign, whole, fraction = ''] = match;
+  const grouped = whole.replace(/\B(?=(\d{3})+$)/g, ',');
+  return `${sign}${grouped}.${fraction.padEnd(2, '0')}`;
+}

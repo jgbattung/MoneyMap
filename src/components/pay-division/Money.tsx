@@ -1,4 +1,4 @@
-import { formatCurrency } from "@/lib/format"
+import { formatCurrency, formatDecimalString } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 interface MoneyProps {
@@ -9,6 +9,10 @@ interface MoneyProps {
 
 /** Peso amount in the monospace money style. */
 export const Money = ({ amount, className }: MoneyProps) => {
+  const exact = typeof amount === "string" ? formatDecimalString(amount) : null
+  if (exact !== null) {
+    return <span className={cn("text-numeric", className)}>₱{exact}</span>
+  }
   const value = typeof amount === "number" ? amount : parseFloat(amount)
   return (
     <span className={cn("text-numeric", className)}>
