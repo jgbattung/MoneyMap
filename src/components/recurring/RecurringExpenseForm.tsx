@@ -516,6 +516,8 @@ const RecurringExpenseForm = ({ rule, onDone }: RecurringExpenseFormProps) => {
                   selected={toCalendarDay(nextChargeDate)}
                   defaultMonth={toCalendarDay(nextChargeDate)}
                   captionLayout="dropdown"
+                  startMonth={toCalendarDay(toDateOnly(today))}
+                  endMonth={new Date(today.getUTCFullYear() + 10, 11)}
                   onDayClick={(date) => {
                     setNextChargeDate(fromCalendarDay(date))
                     setDatePicked(true)
