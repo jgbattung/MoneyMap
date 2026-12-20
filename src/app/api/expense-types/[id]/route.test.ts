@@ -31,6 +31,9 @@ vi.mock('@/lib/prisma', () => ({
     expenseTransaction: {
       updateMany: vi.fn(),
     },
+    recurringExpense: {
+      updateMany: vi.fn(),
+    },
     $transaction: vi.fn(),
   },
 }));
@@ -222,8 +225,9 @@ describe('PATCH /api/expense-types/[id] — auth and error paths', () => {
 // -----------------------------------------------------------------------
 describe('DELETE /api/expense-types/[id] — batch transaction form', () => {
   beforeEach(() => {
-    // Batch: [expenseTransaction.updateMany, expenseType.delete]
-    vi.mocked(db.$transaction).mockResolvedValue([{ count: 3 }, {}] as any);
+    // Batch: [expenseTransaction.updateMany, recurringExpense.updateMany, expenseType.delete].
+    // The rule count (7) differs from the expense count (3) so reassignedCount proves it reads index 0.
+    vi.mocked(db.$transaction).mockResolvedValue([{ count: 3 }, { count: 7 }, {}] as any);
   });
 
   it('calls db.$transaction with an array (batch form, Pattern D)', async () => {
@@ -242,11 +246,27 @@ describe('DELETE /api/expense-types/[id] — batch transaction form', () => {
     expect(data.reassignedCount).toBe(3);
   });
 
-  it('batch contains [expenseTransaction.updateMany, expenseType.delete]', async () => {
-    await DELETE(makeDeleteRequest(), makeParams());
+  it('moves the deleted category\'s recurring rules to Uncategorized in the same batch as the expenses and the delete', async () => {
+    // Distinguishable operation markers, so the batch contents and order are observable.
+    vi.mocked(db.expenseTransaction.updateMany).mockReturnValue('op:expenses-to-uncategorized' as any);
+    vi.mocked((db as any).recurringExpense.updateMany).mockReturnValue('op:rules-to-uncategorized' as any);
+    vi.mocked(db.expenseType.delete).mockReturnValue('op:delete-category' as any);
 
+    const response = await DELETE(makeDeleteRequest(), makeParams('etype-1'));
+
+    expect(response.status).toBe(200);
+    expect((db as any).recurringExpense.updateMany).toHaveBeenCalledTimes(1);
+    expect((db as any).recurringExpense.updateMany).toHaveBeenCalledWith({
+      where: { expenseTypeId: 'etype-1', userId: 'user-123' },
+      data: { expenseTypeId: 'uncategorized-1' },
+    });
+    expect(vi.mocked(db.$transaction)).toHaveBeenCalledTimes(1);
     const callArg: any[] = vi.mocked(db.$transaction).mock.calls[0][0] as any[];
-    expect(callArg).toHaveLength(2);
+    expect(callArg).toEqual([
+      'op:expenses-to-uncategorized',
+      'op:rules-to-uncategorized',
+      'op:delete-category',
+    ]);
   });
 
   it('finds "Uncategorized" type before the transaction (Pattern D)', async () => {

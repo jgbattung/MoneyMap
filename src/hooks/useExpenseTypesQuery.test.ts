@@ -114,7 +114,7 @@ describe('useExpenseTypesQuery', () => {
   });
 
   describe('updateBudget mutation', () => {
-    it('invalidates budgets and budgetStatus on success', async () => {
+    it('invalidates budgets, budgetStatus and recurringExpenses on success', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         json: async () => [mockExpenseType],
@@ -147,6 +147,8 @@ describe('useExpenseTypesQuery', () => {
       expect(invalidatedKeys).toContainEqual(['budgets']);
       // Newly added invalidation
       expect(invalidatedKeys).toContainEqual(['budgetStatus']);
+      // the Recurring page lists rules that this change can alter server-side
+      expect(invalidatedKeys).toContainEqual(['recurringExpenses']);
     });
 
     it('optimistically updates monthlyBudget/name and recomputes progress in both budgetStatus variants', async () => {
@@ -244,7 +246,7 @@ describe('useExpenseTypesQuery', () => {
   });
 
   describe('deleteBudget mutation', () => {
-    it('invalidates budgets and expenseTransactions on success', async () => {
+    it('invalidates budgets, expenseTransactions and recurringExpenses on success', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         json: async () => [mockExpenseType],
@@ -275,6 +277,8 @@ describe('useExpenseTypesQuery', () => {
 
       expect(invalidatedKeys).toContainEqual(['budgets']);
       expect(invalidatedKeys).toContainEqual(['expenseTransactions']);
+      // the Recurring page lists rules that this change can alter server-side
+      expect(invalidatedKeys).toContainEqual(['recurringExpenses']);
     });
 
     it('invalidates budgetStatus on deleteBudget', async () => {
