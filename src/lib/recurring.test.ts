@@ -150,6 +150,22 @@ describe('monthlyRecurringTotal (AC7)', () => {
     expect(monthlyRecurringTotal([{ amount: '1201.86', frequency: 'YEARLY', isPaused: false }])).toBe(100.16);
   });
 
+  it('is exact at the largest Decimal(15,2) amount (weekly 9999999999999.99 is 43333333333333.29 a month)', () => {
+    // Regression F18: 999999999999999 centavos x 52 exceeds Number.MAX_SAFE_INTEGER, so Number
+    // arithmetic loses the last digits and displays 43333333333333.30.
+    const total = monthlyRecurringTotal([{ amount: '9999999999999.99', frequency: 'WEEKLY', isPaused: false }]);
+    expect(total.toFixed(2)).toBe('43333333333333.29');
+  });
+
+  it('reads Decimal strings without trailing zeros as whole pesos and tenths', () => {
+    // Prisma Decimal serializes 100.50 as "100.5" and 200.00 as "200": 100.50 + 200.00 = 300.50.
+    const total = monthlyRecurringTotal([
+      { amount: '100.5', frequency: 'MONTHLY', isPaused: false },
+      { amount: '200', frequency: 'MONTHLY', isPaused: false },
+    ]);
+    expect(total).toBe(300.5);
+  });
+
   it('is zero when every rule is paused', () => {
     expect(monthlyRecurringTotal([{ amount: '500.00', frequency: 'MONTHLY', isPaused: true }])).toBe(0);
   });

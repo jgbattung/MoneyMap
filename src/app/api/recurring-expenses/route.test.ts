@@ -254,6 +254,59 @@ describe('POST /api/recurring-expenses (AC1, AC2)', () => {
   });
 });
 
+describe('POST retried across PH midnight (Regression F19)', () => {
+  // A fake of the persistence boundary: `create` inserts or throws P2002 on a taken id like
+  // Prisma; `findFirst` returns the row matching every field of its `where`.
+  function fakeTable(initial: Array<Record<string, any>> = []) {
+    const rows: Array<Record<string, any>> = [...initial];
+    vi.mocked(db.recurringExpense.create as any).mockImplementation(async ({ data }: any) => {
+      if (rows.some((r) => r.id === data.id)) {
+        throw Object.assign(new Error('unique'), { code: 'P2002' });
+      }
+      const row = { ...data };
+      rows.push(row);
+      return { ...row };
+    });
+    vi.mocked(db.recurringExpense.findFirst as any).mockImplementation(async ({ where }: any) => {
+      const row = rows.find((r) => Object.entries(where).every(([k, v]) => r[k] === v));
+      return row ? { ...row } : null;
+    });
+    return rows;
+  }
+
+  // Monthly on the 20th with the 20th chosen: valid until 16:00 UTC (PH midnight), past after it.
+  const body = { ...createBody, dayOfMonth: 20, nextChargeDate: '2027-03-20' };
+  const BEFORE_PH_MIDNIGHT = new Date('2027-03-20T15:59:00.000Z');
+  const AFTER_PH_MIDNIGHT = new Date('2027-03-20T16:01:00.000Z');
+
+  it('returns 200 with the committed rule and creates nothing when the same id and body are retried after PH midnight', async () => {
+    const rows = fakeTable();
+    vi.setSystemTime(BEFORE_PH_MIDNIGHT);
+    expect((await POST(req('POST', { ...body, id: CLIENT_ID }))).status).toBe(201);
+
+    vi.setSystemTime(AFTER_PH_MIDNIGHT);
+    const res = await POST(req('POST', { ...body, id: CLIENT_ID }));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: CLIENT_ID, userId: 'user-123', nextChargeDate: '2027-03-20T00:00:00.000Z' });
+    expect(rows).toHaveLength(1);
+  });
+
+  it.each([
+    ['an id that was never created', '9a1c2d3e-4f5a-4b6c-8d7e-0f1a2b3c4d5e'],
+    ["another user's id", CLIENT_ID],
+  ])('still returns 400 and creates nothing after PH midnight for %s', async (_label, id) => {
+    const rows = fakeTable([{ id: CLIENT_ID, userId: 'user-999', name: 'Other' }]);
+    vi.setSystemTime(AFTER_PH_MIDNIGHT);
+
+    const res = await POST(req('POST', { ...body, id }));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).not.toHaveProperty('id');
+    expect(rows).toHaveLength(1);
+  });
+});
+
 describe('POST ownership (AC17)', () => {
   it("returns 404 and creates nothing for another user's account", async () => {
     vi.mocked(db.financialAccount.count as any).mockResolvedValue(0);
