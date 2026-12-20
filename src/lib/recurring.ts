@@ -179,8 +179,9 @@ export function monthlyEquivalent(amount: number, frequency: Frequency): number 
 }
 
 /**
- * Sum over active rules in whole centavos (weekly x52, monthly x12, yearly x1 over a
- * common denominator of 12), so the sum is exact and rounded once to 2 dp.
+ * Sum over active rules in whole centavos as BigInt (weekly x52, monthly x12, yearly x1
+ * over a common denominator of 12), so the sum is exact for every Decimal(15,2) amount
+ * and rounded half-up once to 2 dp.
  */
 export function monthlyRecurringTotal(
   rules: Array<{ amount: string; frequency: Frequency; isPaused: boolean }>,
@@ -188,9 +189,11 @@ export function monthlyRecurringTotal(
   const weights: Record<Frequency, number> = { MONTHLY: 12, WEEKLY: 52, YEARLY: 1 };
   const sum = rules
     .filter((r) => !r.isPaused)
-    .reduce(
-      (acc, r) => acc + Math.round(parseFloat(r.amount) * 100) * weights[r.frequency],
-      0,
-    );
-  return Math.round(sum / 12) / 100;
+    .reduce((acc, r) => {
+      const [whole, fraction = ''] = r.amount.split('.');
+      const centavos = BigInt(whole + fraction.padEnd(2, '0').slice(0, 2));
+      return acc + centavos * BigInt(weights[r.frequency]);
+    }, BigInt(0));
+  const q = (sum + BigInt(6)) / BigInt(12);
+  return Number(q) / 100;
 }
