@@ -3,6 +3,7 @@
 import React from 'react'
 import NetWorthSection from '@/components/dashboard/NetWorthSection'
 import RecentTransactions from '@/components/dashboard/RecentTransactions'
+import UpcomingCharges from '@/components/dashboard/UpcomingCharges'
 import { AccountsSummary } from '@/components/dashboard/AccountsSummary'
 import { MobileHeroSummary } from '@/components/dashboard/MobileHeroSummary'
 import { BudgetStatus } from '@/components/shared/BudgetStatus'
@@ -19,6 +20,10 @@ const Dashboard = () => {
 
       <div className="money-map-card">
         <DashboardActivityStrip />
+      </div>
+
+      <div className="money-map-card">
+        <UpcomingCharges />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">

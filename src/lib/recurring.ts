@@ -198,3 +198,13 @@ export function monthlyRecurringTotal(
   const q = (sum + BigInt(6)) / BigInt(12);
   return `${q / BigInt(100)}.${(q % BigInt(100)).toString().padStart(2, '0')}`;
 }
+
+// Stored dates are UTC midnight of a PH calendar day, so format them in UTC.
+export function formatStoredDay(value: string | Date): string {
+  return new Date(value).toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
