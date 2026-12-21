@@ -8,7 +8,9 @@ vi.mock('@/lib/prisma', () => ({
   db: {
     recurringExpense: { findMany: vi.fn(), update: vi.fn() },
     financialAccount: { update: vi.fn(), findUnique: vi.fn() },
-    expenseTransaction: { create: vi.fn() },
+    expenseTransaction: { create: vi.fn(), aggregate: vi.fn() },
+    incomeTransaction: { aggregate: vi.fn() },
+    transferTransaction: { aggregate: vi.fn() },
     $transaction: vi.fn(),
   },
 }));
@@ -223,9 +225,10 @@ describe('POST /api/cron/process-recurring-expenses - posting', () => {
     });
   });
 
-  it('keeps a card charge posted once when its statement recalculation fails', async () => {
+  it('keeps a card charge posted once and logs the error when its statement recalculation fails', async () => {
     dueRules(makeRule('rule-1', { accountId: 'card-1', account: { accountType: 'CREDIT_CARD' } }));
-    vi.mocked(db.financialAccount.findUnique).mockRejectedValue(new Error('recalculation down'));
+    const failure = new Error('recalculation down');
+    vi.mocked(db.financialAccount.findUnique).mockRejectedValue(failure);
 
     const response = await authorized();
 
@@ -234,5 +237,62 @@ describe('POST /api/cron/process-recurring-expenses - posting', () => {
     expect(response.status).toBe(200);
     expect((await response.json()).results).toEqual([{ id: 'rule-1', posted: 1, skipped: 0, failed: 0 }]);
     expect(batches()).toHaveLength(1);
+    expect(console.error).toHaveBeenCalledWith(expect.any(String), failure);
+  });
+
+  it('leaves both charges in the statement balance when one rule on the card commits long after the other', async () => {
+    vi.setSystemTime(new Date('2026-12-05T00:00:00.000Z'));
+    const onCard = { accountId: 'card-1', account: { accountType: 'CREDIT_CARD' } };
+    dueRules(
+      makeRule('early', { ...onCard, amount: '250.50', dayOfMonth: 10, nextChargeDate: utc('2026-11-10') }),
+      makeRule('late', { ...onCard, amount: '100.00', dayOfMonth: 20, nextChargeDate: utc('2026-11-20') }),
+    );
+
+    // A database holding one card and its charges. The late rule's commit, and the answer to any
+    // sum read before that commit, wait until the test releases them.
+    const card = {
+      id: 'card-1',
+      statementDate: 1,
+      lastStatementCalculationDate: utc('2026-12-01'),
+      previousStatementBalance: '1000',
+      statementBalance: 1000,
+    };
+    const charges: { amount: string; date: Date }[] = [];
+    let commitLateRule!: () => void;
+    const lateCommit = new Promise<void>((resolve) => (commitLateRule = resolve));
+    let answerOlderSums!: () => void;
+    const olderSums = new Promise<void>((resolve) => (answerOlderSums = resolve));
+    // Lets the route run until it can only wait for a held database answer.
+    const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+    vi.mocked(db.$transaction).mockImplementation((async (batch: any) => {
+      if (batch[2][1].where.id === 'late') await lateCommit;
+      charges.push(batch[1][1].data);
+      return [];
+    }) as any);
+    vi.mocked(db.financialAccount.findUnique).mockImplementation((async () => ({ ...card })) as any);
+    vi.mocked(db.financialAccount.update).mockImplementation(((args: any) => {
+      if ('statementBalance' in args.data) card.statementBalance = args.data.statementBalance;
+      return ['account.update', args];
+    }) as any);
+    vi.mocked(db.expenseTransaction.aggregate).mockImplementation((async ({ where }: any) => {
+      const inCycle = charges.filter((c) => c.date >= where.date.gte && c.date <= where.date.lte);
+      const amount = inCycle.reduce((sum, c) => sum + Number(c.amount), 0);
+      if (charges.length < 2) await olderSums;
+      return { _sum: { amount } };
+    }) as any);
+    vi.mocked(db.incomeTransaction.aggregate).mockResolvedValue({ _sum: { amount: null } } as any);
+    vi.mocked(db.transferTransaction.aggregate).mockResolvedValue({ _sum: { amount: null } } as any);
+
+    const pending = authorized();
+    await settle();
+    expect(charges).toHaveLength(1);
+    commitLateRule();
+    await settle();
+    answerOlderSums();
+    const response = await pending;
+
+    expect((await response.json()).posted).toBe(2);
+    expect(card.statementBalance).toBe(1350.5);
   });
 });
