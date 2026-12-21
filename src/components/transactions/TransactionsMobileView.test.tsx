@@ -56,7 +56,8 @@ vi.mock('@/hooks/useTransactionFilterOptions', () => {
 // Mock: drawers — render nothing (portal-heavy)
 // ---------------------------------------------------------------------------
 vi.mock('@/components/forms/EditExpenseDrawer', () => ({
-  default: () => null,
+  default: ({ open, expenseId }: { open: boolean; expenseId: string }) =>
+    open ? React.createElement('div', { 'data-testid': 'edit-drawer' }, expenseId) : null,
 }));
 
 vi.mock('@/components/forms/EditIncomeDrawer', () => ({
@@ -65,24 +66,6 @@ vi.mock('@/components/forms/EditIncomeDrawer', () => ({
 
 vi.mock('@/components/forms/EditTransferDrawer', () => ({
   default: () => null,
-}));
-
-// ---------------------------------------------------------------------------
-// Mock: CompactTransactionCard — renders a simple div with the name
-// ---------------------------------------------------------------------------
-vi.mock('./CompactTransactionCard', () => ({
-  default: ({
-    name,
-    onClick,
-  }: {
-    name: string;
-    onClick?: () => void;
-  }) =>
-    React.createElement(
-      'div',
-      { 'data-testid': 'transaction-card', onClick },
-      name
-    ),
 }));
 
 // ---------------------------------------------------------------------------
@@ -334,6 +317,16 @@ describe('TransactionsMobileView', () => {
       expect(screen.getByText('Netflix')).toBeTruthy();
     });
 
+    it('marks only expenses posted by a recurring rule as Recurring', () => {
+      setupAllMocks({
+        expenses: [{ ...makeExpense('exp-1', 'Netflix'), recurringExpenseId: 'rule-1' }, makeExpense('exp-2', 'Groceries')],
+      });
+      renderMobileView();
+      const card = (name: string) => screen.getByText(name).closest('.cursor-pointer') as HTMLElement;
+      expect(within(card('Netflix')).getByText('Recurring')).toBeTruthy();
+      expect(within(card('Groceries')).queryByText('Recurring')).toBeNull();
+    });
+
     it('renders search input in the expenses tab', () => {
       renderMobileView();
       expect(screen.getByTestId('search-input')).toBeTruthy();
@@ -352,7 +345,7 @@ describe('TransactionsMobileView', () => {
       setupAllMocks({ expensesLoading: true });
       renderMobileView();
       // Loader2 renders as an SVG; verify no transaction cards are shown
-      expect(screen.queryByTestId('transaction-card')).toBeNull();
+      expect(screen.queryByText('Groceries')).toBeNull();
     });
   });
 
@@ -377,12 +370,10 @@ describe('TransactionsMobileView', () => {
 
   // -------------------------------------------------------------------------
   describe('transaction click — opens edit drawer', () => {
-    it('renders transaction cards that are clickable', () => {
+    it('tapping an expense card opens the edit drawer for that expense', () => {
       renderMobileView();
-      const cards = screen.getAllByTestId('transaction-card');
-      expect(cards.length).toBeGreaterThan(0);
-      // Clicking should not throw
-      expect(() => fireEvent.click(cards[0])).not.toThrow();
+      fireEvent.click(screen.getByText('Netflix'));
+      expect(screen.getByTestId('edit-drawer').textContent).toBe('exp-2');
     });
   });
 
