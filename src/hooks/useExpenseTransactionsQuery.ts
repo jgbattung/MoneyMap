@@ -28,6 +28,7 @@ export type ExpenseTransaction = {
   description?: string | null;
   isInstallment: boolean;
   isSystemGenerated?: boolean;
+  recurringExpenseId?: string | null;
   installmentDuration?: number | null;
   remainingInstallments?: number | null;
   installmentStartDate?: string | null;

@@ -17,6 +17,7 @@ interface CompactTransactionCardProps {
   account: string;
   toAccount?: string;
   subcategory?: string | null;
+  isRecurring?: boolean;
   tags?: { id: string; name: string; color: string }[];
   onClick: () => void;
   actions?: React.ReactNode;
@@ -31,6 +32,7 @@ const CompactTransactionCard = ({
   account,
   toAccount,
   subcategory,
+  isRecurring,
   tags,
   onClick,
   actions,
@@ -118,6 +120,12 @@ const CompactTransactionCard = ({
             </div>
             <span className="text-muted-foreground/80 flex-shrink-0 ml-2">{formattedDate}</span>
           </div>
+
+          {isRecurring && (
+            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 mt-1">
+              Recurring
+            </Badge>
+          )}
 
           {tags && tags.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-1">

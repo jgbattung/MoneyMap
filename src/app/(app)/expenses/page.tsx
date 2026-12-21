@@ -234,6 +234,7 @@ const Expenses = () => {
                         }}
                         expenseSubcategory={expense.expenseSubcategory || null}
                         isInstallment={expense.isInstallment}
+                        isRecurring={Boolean(expense.recurringExpenseId)}
                         installmentDuration={expense.installmentDuration}
                         remainingInstallments={expense.remainingInstallments}
                         installmentStartDate={expense.installmentStartDate}

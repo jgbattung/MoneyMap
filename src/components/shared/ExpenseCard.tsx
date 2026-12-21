@@ -28,6 +28,7 @@ interface ExpenseCardProps extends SelectableCardProps {
     name: string;
   } | null;
   isInstallment: boolean;
+  isRecurring?: boolean;
   installmentDuration?: number | null;
   remainingInstallments?: number | null;
   installmentStartDate?: string | null;
@@ -45,6 +46,7 @@ const ExpenseCard = ({
   expenseType,
   expenseSubcategory,
   isInstallment,
+  isRecurring,
   installmentDuration,
   remainingInstallments,
   installmentStartDate,
@@ -101,6 +103,11 @@ const ExpenseCard = ({
       {isInstallment && (
         <Badge variant="secondary" className="text-xs">
           Installment
+        </Badge>
+      )}
+      {isRecurring && (
+        <Badge variant="secondary" className="text-xs">
+          Recurring
         </Badge>
       )}
       <p className='text-muted-foreground text-xs font-bold'>
