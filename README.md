@@ -382,11 +382,12 @@ and wipes it on every run, which is exactly why the demo lives in its own databa
 
 ## Scheduled jobs
 
-Two daily jobs run as GitHub Actions workflows that call authenticated API routes, rather than as Vercel Cron. Both authenticate with `Authorization: Bearer $CRON_SECRET`, compared in constant time.
+Three daily jobs run as GitHub Actions workflows that call authenticated API routes, rather than as Vercel Cron. All three authenticate with `Authorization: Bearer $CRON_SECRET`, compared in constant time.
 
 | Job | Schedule | What it does |
 | --- | --- | --- |
 | `process-installments` | 00:00 UTC daily | Generates the next child payment for every active installment plan that is due, deducting from the card in a single transaction. |
+| `process-recurring-expenses` | 00:00 UTC daily (08:00 Manila) | Posts every due charge of every active recurring expense rule as an expense dated its own due date, catching up missed days, then recalculates the statements of the credit cards it charged. |
 | `process-statements` | 04:00 UTC daily | Rolls credit card statement cycles forward and recalculates statement balances. |
 | `backup-production` | 18:00 UTC daily (02:00 Manila) | Dumps the production database with a read-only login, proves the dump restores, encrypts it and keeps it for 90 days. It does not call the app. See [Backups](#backups). |
 
