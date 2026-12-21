@@ -3,7 +3,7 @@ import { navRoutes, mobileNavRoutes, navGroups } from './navigation';
 
 describe('navigation constants', () => {
   it('every navRoute with a filled variant has a distinct activeIcon', () => {
-    const exceptions = ['Accounts', 'Pay Division', 'More'];
+    const exceptions = ['Accounts', 'Pay Division', 'Recurring', 'More'];
     const routesWithFilledPairs = navRoutes.filter(r => !exceptions.includes(r.name));
     for (const route of routesWithFilledPairs) {
       expect(route.icon, `${route.name} should have distinct icon/activeIcon`).not.toBe(route.activeIcon);
@@ -18,6 +18,13 @@ describe('navigation constants', () => {
   it('lists Pay Division in the Planning group so it also appears under More', () => {
     const planning = navGroups.find(g => g.key === 'planning');
     expect(planning?.routes.map(r => r.path)).toContain('/pay-division');
+  });
+
+  it('lists Recurring in the Planning group and not in the mobile bar, so it also appears under More', () => {
+    const planning = navGroups.find(g => g.key === 'planning');
+    expect(planning?.routes.map(r => r.path)).toContain('/recurring');
+    expect(navRoutes.map(r => r.path)).toContain('/recurring');
+    expect(mobileNavRoutes.map(r => r.path)).not.toContain('/recurring');
   });
 
   it('mobileNavRoutes has expected entries', () => {

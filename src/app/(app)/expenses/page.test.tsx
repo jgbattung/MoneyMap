@@ -96,6 +96,27 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('Expenses page - mobile list', () => {
+  it('marks only expenses posted by a recurring rule as Recurring', () => {
+    vi.mocked(useExpenseTransactionsQuery).mockReturnValue({
+      expenseTransactions: [
+        makeExpense('exp-1', 'Netflix', { recurringExpenseId: 'rule-1' }),
+        makeExpense('exp-2', 'Groceries'),
+      ],
+      hasMore: false,
+      isLoading: false,
+      isFetchingMore: false,
+      error: null,
+      total: 2,
+      totalAmount: '200.00',
+    } as any);
+    renderPage();
+
+    expect(within(card('Netflix')).getByText('Recurring')).toBeTruthy();
+    expect(within(card('Groceries')).queryByText('Recurring')).toBeNull();
+  });
+});
+
 // Protected Behavior 6 (MM-023): mobile selection mode
 describe('Expenses page - mobile selection mode', () => {
   it('shows no checkbox and opens the edit drawer on tap outside selection mode', () => {

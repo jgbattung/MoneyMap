@@ -29,11 +29,13 @@ Balance semantics (client optimistic code mirrors these exactly - if you change 
 
 Credit-card statement recalculation must never block the response. After the `$transaction`, call `after(async () => { ... })` from `next/server` with the matching hook from `src/lib/statement-recalculator.ts` (`onExpenseTransactionChange` / `onIncomeTransactionChange` / `onTransferTransactionChange`), wrapped in try/catch that only logs. Pass the `accountType` hint when the transaction results already carry it (skips a DB lookup), and pass `oldDate` on edits that changed the date so both cycles recalculate.
 
+Exception: `/api/cron/process-recurring-expenses` awaits `onExpenseTransactionChange` instead of using `after()`. No user is waiting on a cron response, and the order matters: recalculation reads and then writes the statement balance, so it starts only after all posting has finished and runs one date at a time per card. Never move it into the per-rule posting loop, where overlapping recalculations of one card can leave a stale balance. Each call still has its own try/catch that only logs.
+
 ## Installments
 
 - The parent row has `isInstallment: true` and **never counts in any aggregate** - every report/summary query filters `isInstallment: false`. Keep new aggregates consistent or numbers double-count.
 - Creating an installment also creates the "Payment 1/N" child (`isInstallment: false`, `isSystemGenerated: true`, `parentInstallmentId`) in the same `$transaction` - but only when `installmentStartDate <= today`. Subsequent payments come from the daily cron.
-- `/api/cron/*` routes authenticate with `Authorization: Bearer CRON_SECRET` and are hit by GitHub Actions workflows daily (installments 00:00 UTC, statements 04:00 UTC).
+- `/api/cron/*` routes authenticate with `Authorization: Bearer CRON_SECRET` and are hit by GitHub Actions workflows daily (installments 00:00 UTC, recurring expenses 00:00 UTC, statements 04:00 UTC).
 
 ## Bulk edits
 

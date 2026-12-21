@@ -47,6 +47,8 @@ vi.mock('@/app/constants/navigation', () => ({
     { name: 'Transfers',    path: '/transfers',    icon: mockIcon('transfers'),    activeIcon: mockActiveIcon('transfers') },
     { name: 'Budgets',      path: '/budgets',      icon: mockIcon('budgets'),      activeIcon: mockActiveIcon('budgets') },
     { name: 'Reports',      path: '/reports',      icon: mockIcon('reports'),      activeIcon: mockActiveIcon('reports') },
+    { name: 'Pay Division', path: '/pay-division', icon: mockIcon('pay division'), activeIcon: mockActiveIcon('pay division') },
+    { name: 'Recurring',    path: '/recurring',    icon: mockIcon('recurring'),    activeIcon: mockActiveIcon('recurring') },
   ],
   mobileNavRoutes: [
     { name: 'Dashboard',    path: '/dashboard',    icon: mockIcon('dashboard'),    activeIcon: mockActiveIcon('dashboard') },
@@ -79,7 +81,7 @@ function createWrapper() {
   return Wrapper;
 }
 
-const EXPECTED_MORE_ROUTES = ['Cards', 'Expenses', 'Income', 'Transfers', 'Budgets', 'Reports'];
+const EXPECTED_MORE_ROUTES = ['Cards', 'Expenses', 'Income', 'Transfers', 'Budgets', 'Reports', 'Pay Division', 'Recurring'];
 const ROUTES_EXCLUDED_FROM_MORE = ['Dashboard', 'Accounts', 'Transactions'];
 
 // ---------------------------------------------------------------------------
@@ -106,7 +108,7 @@ describe('More page', () => {
   });
 
   describe('route filtering — moreRoutes computation', () => {
-    it('renders exactly 6 route items (those NOT in the mobile nav)', () => {
+    it('renders exactly 8 route items (those NOT in the mobile nav)', () => {
       render(React.createElement(More), { wrapper: createWrapper() });
       EXPECTED_MORE_ROUTES.forEach((name) => {
         expect(screen.getByText(name)).toBeTruthy();
@@ -140,13 +142,15 @@ describe('More page', () => {
       expect(hrefs).toContain('/transfers');
       expect(hrefs).toContain('/budgets');
       expect(hrefs).toContain('/reports');
-      expect(hrefs).toHaveLength(6);
+      expect(hrefs).toContain('/pay-division');
+      expect(hrefs).toContain('/recurring');
+      expect(hrefs).toHaveLength(8);
     });
 
     it('renders a chevron icon for every route link', () => {
       render(React.createElement(More), { wrapper: createWrapper() });
       const chevrons = screen.getAllByTestId('chevron-right');
-      expect(chevrons).toHaveLength(6);
+      expect(chevrons).toHaveLength(8);
     });
   });
 
@@ -159,6 +163,8 @@ describe('More page', () => {
       expect(screen.getByTestId('icon-transfers')).toBeTruthy();
       expect(screen.getByTestId('icon-budgets')).toBeTruthy();
       expect(screen.getByTestId('icon-reports')).toBeTruthy();
+      expect(screen.getByTestId('icon-pay division')).toBeTruthy();
+      expect(screen.getByTestId('icon-recurring')).toBeTruthy();
     });
 
     it('does NOT render any active (filled) icons when no route matches', () => {
@@ -172,8 +178,8 @@ describe('More page', () => {
     it('applies the non-active text style to route name spans', () => {
       const { container } = render(React.createElement(More), { wrapper: createWrapper() });
       const spans = container.querySelectorAll('span.text-foreground');
-      // All 6 route names should carry text-foreground when inactive
-      expect(spans.length).toBe(6);
+      // All 8 route names should carry text-foreground when inactive
+      expect(spans.length).toBe(8);
     });
   });
 
@@ -237,7 +243,7 @@ describe('More page', () => {
     it('renders correctly when pathname is /more (the page itself — no moreRoute is active)', () => {
       vi.mocked(usePathname).mockReturnValue('/more');
       render(React.createElement(More), { wrapper: createWrapper() });
-      // All 6 routes shown, none active
+      // All 8 routes shown, none active
       EXPECTED_MORE_ROUTES.forEach((name) => {
         expect(screen.getByText(name)).toBeTruthy();
       });
@@ -249,7 +255,7 @@ describe('More page', () => {
     it('renders correctly when pathname is an unrelated path', () => {
       vi.mocked(usePathname).mockReturnValue('/settings');
       render(React.createElement(More), { wrapper: createWrapper() });
-      expect(screen.getAllByTestId('chevron-right')).toHaveLength(6);
+      expect(screen.getAllByTestId('chevron-right')).toHaveLength(8);
     });
   });
 });

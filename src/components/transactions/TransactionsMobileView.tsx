@@ -248,6 +248,7 @@ const TransactionsMobileView = ({ accountId }: TransactionsMobileViewProps = {})
                       category={expense.expenseType.name}
                       account={expense.account.name}
                       subcategory={expense.expenseSubcategory?.name}
+                      isRecurring={Boolean(expense.recurringExpenseId)}
                       tags={expense.tags}
                       onClick={() => handleExpenseClick(expense.id)}
                       actions={

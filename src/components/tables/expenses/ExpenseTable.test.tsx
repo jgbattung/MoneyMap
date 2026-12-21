@@ -407,6 +407,17 @@ describe('ExpenseTable', () => {
       expect(screen.getByText('Transport')).toBeTruthy();
     });
 
+    it('marks only expenses posted by a recurring rule as Recurring', () => {
+      setupAllMocks([
+        makeExpense('exp-1', 'Netflix', { recurringExpenseId: 'rule-1' }),
+        makeExpense('exp-2', 'Groceries'),
+      ]);
+      renderExpenseTable();
+      const row = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
+      expect(within(row('Netflix')).getByText('Recurring')).toBeTruthy();
+      expect(within(row('Groceries')).queryByText('Recurring')).toBeNull();
+    });
+
     it('renders the search input', () => {
       renderExpenseTable();
       expect(screen.getByTestId('search-input')).toBeTruthy();

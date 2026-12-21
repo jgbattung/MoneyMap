@@ -113,6 +113,15 @@ const CellContent = ({ getValue, row, column, table }: any) => {
       );
     }
 
+    if (column.id === "name" && row.original.recurringExpenseId) {
+      return (
+        <span className="flex items-center gap-2">
+          {value}
+          <Badge variant="secondary" className="text-xs">Recurring</Badge>
+        </span>
+      );
+    }
+
     return <span>{value}</span>;
   }
 
