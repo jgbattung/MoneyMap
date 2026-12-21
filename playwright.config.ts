@@ -15,6 +15,8 @@ dotenv.config({
 });
 // Abort here, before webServer starts, if the URL is not the E2E database.
 assertE2eDatabaseUrl(process.env.DATABASE_URL);
+// The web server (which spreads process.env) and the test workers must share the cron secret so E2E can call /api/cron/*.
+process.env.CRON_SECRET ||= "e2e-cron-secret";
 
 const E2E_PORT = 3001;
 
