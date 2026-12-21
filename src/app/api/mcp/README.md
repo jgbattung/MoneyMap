@@ -1,6 +1,6 @@
 # MoneyMap MCP connector
 
-MoneyMap exposes a read-only MCP server at `/api/mcp`. Add it once in claude.ai as a custom connector and Claude can read your finances (net worth, trends, budgets, savings, cards, installments, transactions). It cannot change anything: no tool writes to the database.
+MoneyMap exposes a read-only MCP server at `/api/mcp`. Add it once in claude.ai as a custom connector and Claude can read your finances (net worth, trends, budgets, savings, cards, installments, recurring expenses, transactions). It cannot change anything: no tool writes to the database.
 
 ## 1. Before you connect
 
@@ -37,6 +37,7 @@ All amounts are PHP. Months are calendar months in Philippine time. Data starts 
 | `get_pay_plan_adherence` | "Did I follow my pay plan the last few paydays?" |
 | `get_credit_cards` | "What do I owe on my cards and when is each due?" |
 | `get_installments` | "What installments am I still paying and how much is committed next month?" |
+| `get_recurring_expenses` | "What subscriptions do I pay for, what do they cost per month, and when is each charged next?" |
 | `search_transactions` | "How much did the Taiwan trip cost?" (kind `expense`, tag `Taiwan`) "Show my biggest expenses in March." "When did I last pay X?" |
 
 ## 4. Sessions and tokens

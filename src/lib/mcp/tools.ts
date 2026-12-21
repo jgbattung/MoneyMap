@@ -9,6 +9,7 @@ import { getSavingsFlows } from "@/lib/mcp/queries/savings";
 import { getPayPlanAdherence } from "@/lib/mcp/queries/pay-plans";
 import { getCreditCards } from "@/lib/mcp/queries/cards";
 import { getInstallments } from "@/lib/mcp/queries/installments";
+import { getRecurringExpenses } from "@/lib/mcp/queries/recurring";
 import { searchTransactions, MAX_TAKE } from "@/lib/mcp/queries/search";
 
 const READ_ONLY = {
@@ -73,6 +74,7 @@ export const TOOL_NAMES = [
   "get_pay_plan_adherence",
   "get_credit_cards",
   "get_installments",
+  "get_recurring_expenses",
   "search_transactions",
 ] as const;
 
@@ -183,6 +185,17 @@ export function registerTools(server: McpServer) {
       annotations: READ_ONLY,
     },
     (args, ctx) => runForUser(ctx, "get_installments", (userId) => getInstallments(userId, args))
+  );
+
+  server.registerTool(
+    "get_recurring_expenses",
+    {
+      title: "Recurring expenses",
+      description: `The user's recurring expense rules (subscriptions and other repeating charges): name, amount, account, category, schedule in words, status, next charge date and last charged date, plus the monthly recurring total. \`amount\` is per charge, not per month. \`monthlyTotal\` covers active rules only (weekly x 52/12, yearly / 12). A paused rule has a null \`nextChargeDate\`. Charges already posted are ordinary expenses that the spending tools count, so do not add \`monthlyTotal\` on top of spending. Amounts are Philippine pesos (PHP) as decimal strings with 2 decimal places. Dates are YYYY-MM-DD.`,
+      inputSchema: z.object({}),
+      annotations: READ_ONLY,
+    },
+    (_args, ctx) => runForUser(ctx, "get_recurring_expenses", (userId) => getRecurringExpenses(userId))
   );
 
   server.registerTool(
