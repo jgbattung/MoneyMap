@@ -16,8 +16,6 @@ jobs:
     steps:
       - name: Call process recurring expenses endpoint
         run: |
-          response=$(curl -v -X POST ${{ secrets.APP_URL }}/api/cron/process-recurring-expenses \
+          curl -v --fail-with-body -X POST ${{ secrets.APP_URL }}/api/cron/process-recurring-expenses \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            -H "Content-Type: application/json" 2>&1)
-          echo "Response:"
-          echo "$response"
+            -H "Content-Type: application/json"
