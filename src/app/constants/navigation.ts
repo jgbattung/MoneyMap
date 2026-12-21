@@ -18,6 +18,7 @@ import {
   IconReportAnalytics,
   IconReportAnalyticsFilled,
   IconArrowsSplit,
+  IconRepeat,
   IconDots,
 } from "@tabler/icons-react";
 
@@ -67,6 +68,7 @@ export const navGroups: NavGroup[] = [
       { name: "Budgets", path: "/budgets", icon: IconPig, activeIcon: IconPigFilled },
       { name: "Reports", path: "/reports", icon: IconReportAnalytics, activeIcon: IconReportAnalyticsFilled },
       { name: "Pay Division", path: "/pay-division", icon: IconArrowsSplit, activeIcon: IconArrowsSplit },
+      { name: "Recurring", path: "/recurring", icon: IconRepeat, activeIcon: IconRepeat },
     ],
   },
 ];
