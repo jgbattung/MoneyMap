@@ -3,18 +3,8 @@
 import React from "react"
 import { Badge } from "@/components/ui/badge"
 import { Money } from "@/components/pay-division/Money"
-import { describeSchedule } from "@/lib/recurring"
+import { describeSchedule, formatStoredDay } from "@/lib/recurring"
 import type { RecurringExpense } from "@/hooks/useRecurringExpensesQuery"
-
-// Stored dates are UTC midnight of a PH calendar day, so format them in UTC.
-function formatStoredDay(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", {
-    timeZone: "UTC",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  })
-}
 
 interface RecurringExpenseListProps {
   rules: RecurringExpense[]
