@@ -249,6 +249,15 @@ export async function DELETE(
           expenseTypeId: uncategorizedType.id,
         }
       }),
+      db.recurringExpense.updateMany({
+        where: {
+          expenseTypeId: id,
+          userId: session.user.id,
+        },
+        data: {
+          expenseTypeId: uncategorizedType.id,
+        }
+      }),
       db.expenseType.delete({
         where: {
           id: id,

@@ -185,7 +185,7 @@ describe('useAccountsQuery', () => {
       ).rejects.toThrow('Failed to update account');
     });
 
-    it('invalidates accounts, cards, netWorth, and netWorthHistory on success', async () => {
+    it('invalidates accounts, cards, netWorth, netWorthHistory and recurringExpenses on success', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         json: async () => [mockAccount],
@@ -218,11 +218,13 @@ describe('useAccountsQuery', () => {
       expect(invalidatedKeys).toContainEqual(['cards']);
       expect(invalidatedKeys).toContainEqual(['netWorth']);
       expect(invalidatedKeys).toContainEqual(['netWorthHistory']);
+      // the Recurring page lists rules that this change can alter server-side
+      expect(invalidatedKeys).toContainEqual(['recurringExpenses']);
     });
   });
 
   describe('deleteAccount mutation', () => {
-    it('invalidates accounts, cards, netWorth, and netWorthHistory on success', async () => {
+    it('invalidates accounts, cards, netWorth, netWorthHistory and recurringExpenses on success', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         json: async () => [mockAccount],
@@ -255,6 +257,8 @@ describe('useAccountsQuery', () => {
       expect(invalidatedKeys).toContainEqual(['cards']);
       expect(invalidatedKeys).toContainEqual(['netWorth']);
       expect(invalidatedKeys).toContainEqual(['netWorthHistory']);
+      // the Recurring page lists rules that this change can alter server-side
+      expect(invalidatedKeys).toContainEqual(['recurringExpenses']);
     });
 
     it('throws error with transactionCount when server returns it', async () => {

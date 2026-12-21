@@ -101,6 +101,7 @@ export const useAccountsQuery = (options?: UseAccountsQueryOptions) => {
       queryClient.invalidateQueries({ queryKey: ['cards'] });
       queryClient.invalidateQueries({ queryKey: ['netWorth'] });
       queryClient.invalidateQueries({ queryKey: ['netWorthHistory'] });
+      queryClient.invalidateQueries({ queryKey: ['recurringExpenses'] });
     },
   });
 
@@ -111,6 +112,7 @@ export const useAccountsQuery = (options?: UseAccountsQueryOptions) => {
       queryClient.invalidateQueries({ queryKey: ['cards'] });
       queryClient.invalidateQueries({ queryKey: ['netWorth'] });
       queryClient.invalidateQueries({ queryKey: ['netWorthHistory'] });
+      queryClient.invalidateQueries({ queryKey: ['recurringExpenses'] });
     }
   });
 

@@ -18,6 +18,7 @@ export async function clearDatabase() {
     prisma.transferTransaction.deleteMany(),
     prisma.incomeTransaction.deleteMany(),
     prisma.expenseTransaction.deleteMany(),
+    prisma.recurringExpense.deleteMany(),
 
     // Subcategories (depend on expense types)
     prisma.expenseSubcategory.deleteMany(),

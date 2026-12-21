@@ -45,7 +45,8 @@ const peso = (n: number): string =>
  * Removes every record belonging to the demo user, in foreign-key-safe order.
  *
  * EVERY call below is scoped. Transfers go first because `TransferTransaction`
- * references `ExpenseTransaction` through `feeExpenseId`. Tag join rows are removed
+ * references `ExpenseTransaction` through `feeExpenseId`. `RecurringExpense` goes before
+ * the categories because its category FK is RESTRICT. Tag join rows are removed
  * implicitly when the tags themselves go.
  *
  * The only delete not keyed on `userId` is the user row itself, which is scoped on its
@@ -56,6 +57,7 @@ export async function resetDemoData(prisma: PrismaClient): Promise<void> {
   await prisma.transferTransaction.deleteMany({ where: { userId: DEMO_USER_ID } });
   await prisma.incomeTransaction.deleteMany({ where: { userId: DEMO_USER_ID } });
   await prisma.expenseTransaction.deleteMany({ where: { userId: DEMO_USER_ID } });
+  await prisma.recurringExpense.deleteMany({ where: { userId: DEMO_USER_ID } });
   await prisma.expenseSubcategory.deleteMany({ where: { userId: DEMO_USER_ID } });
   await prisma.expenseType.deleteMany({ where: { userId: DEMO_USER_ID } });
   await prisma.incomeType.deleteMany({ where: { userId: DEMO_USER_ID } });

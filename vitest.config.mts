@@ -10,6 +10,9 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // Timezone-matrix tests set process.env.TZ at runtime, which only takes effect in a
+    // child process (worker threads share the parent's timezone).
+    poolMatchGlobs: [['**/RecurringExpenseForm.test.tsx', 'forks']],
     exclude: [
       '**/node_modules/**',
       '**/dist/**',
