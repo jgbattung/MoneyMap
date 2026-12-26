@@ -30,7 +30,11 @@ function shortStep(whole: number): string {
   if (whole < 9_950) return `${Math.round(whole / 100) / 10}k`
   if (whole < 999_500) return `${Math.round(whole / 1_000)}k`
   if (whole < 9_950_000) return `${Math.round(whole / 100_000) / 10}M`
-  return `${Math.round(whole / 1_000_000)}M`
+  if (whole < 999_500_000) return `${Math.round(whole / 1_000_000)}M`
+  if (whole < 9_950_000_000) return `${Math.round(whole / 100_000_000) / 10}B`
+  if (whole < 999_500_000_000) return `${Math.round(whole / 1_000_000_000)}B`
+  if (whole < 9_950_000_000_000) return `${Math.round(whole / 100_000_000_000) / 10}T`
+  return `${Math.round(whole / 1_000_000_000_000)}T`
 }
 
 function signOf(net: number, whole: number): string {
