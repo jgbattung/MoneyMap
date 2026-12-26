@@ -158,7 +158,7 @@ A restrained dark palette: a teal-tinted near-black base, a single deepened-teal
 - **Label** (500, 0.75rem): Metadata, timestamps, secondary captions; also two custom micro-sizes (`--text-xxs` 10px, `--text-xxxs` 8px) for dense chart and badge annotations.
 
 ### Named Rules
-**The Monospace Money Rule.** Every currency figure is set in Geist Mono. Amounts must align on the decimal and never reflow between weights — precision you can trust starts with numbers that line up.
+**The Monospace Money Rule.** Every currency figure is set in Geist Mono. Amounts must align on the decimal and never reflow between weights — precision you can trust starts with numbers that line up. Short amounts in narrow calendar day cells (`-5.3k`) omit the peso sign so they fit.
 
 ## 4. Elevation
 

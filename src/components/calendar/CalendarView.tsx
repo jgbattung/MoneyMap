@@ -9,6 +9,7 @@ import { Calendar } from "@/components/ui/calendar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/shared/EmptyState"
 import { cn } from "@/lib/utils"
+import { largestAbsNet } from "@/lib/calendar-day"
 import { useCalendarSummary } from "@/hooks/useCalendarSummary"
 import { useEarliestTransaction } from "@/hooks/useEarliestTransaction"
 import { CalendarDayCell } from "./CalendarDayCell"
@@ -57,9 +58,9 @@ function formatPeso(amount: number): string {
  */
 const CalendarGridDataContext = React.createContext<{
   summaryByDate: Map<string, CalendarDayBucket>
-  max: { expense: number; income: number }
+  maxAbsNet: number
   isLoading: boolean
-}>({ summaryByDate: new Map(), max: { expense: 0, income: 0 }, isLoading: false })
+}>({ summaryByDate: new Map(), maxAbsNet: 0, isLoading: false })
 
 /**
  * The custom react-day-picker `DayButton`.
@@ -79,7 +80,7 @@ function CalendarGridDayButton({
   className,
   ...buttonProps
 }: React.ComponentProps<typeof DayButton>) {
-  const { summaryByDate, max, isLoading } = React.useContext(CalendarGridDataContext)
+  const { summaryByDate, maxAbsNet, isLoading } = React.useContext(CalendarGridDataContext)
   const ref = React.useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -92,7 +93,7 @@ function CalendarGridDayButton({
       ref={ref}
       day={day.date}
       bucket={summaryByDate.get(toLocalDayKey(day.date))}
-      max={max}
+      maxAbsNet={maxAbsNet}
       isToday={modifiers.today}
       isSelected={modifiers.selected}
       isOutside={modifiers.outside}
@@ -166,7 +167,7 @@ export function CalendarView() {
     return map
   }, [data])
 
-  const max = useMemo(() => data?.max ?? { expense: 0, income: 0 }, [data]);
+  const maxAbsNet = useMemo(() => largestAbsNet(data?.days ?? []), [data])
   const totals = data?.totals ?? { expense: 0, income: 0, net: 0 }
   const hasActivity = (data?.days.length ?? 0) > 0
 
@@ -191,8 +192,8 @@ export function CalendarView() {
   }, [])
 
   const gridData = useMemo(
-    () => ({ summaryByDate, max, isLoading }),
-    [summaryByDate, max, isLoading]
+    () => ({ summaryByDate, maxAbsNet, isLoading }),
+    [summaryByDate, maxAbsNet, isLoading]
   )
 
   const monthFigures = useMemo(

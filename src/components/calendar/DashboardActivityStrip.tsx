@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/shared/EmptyState"
 import { useCalendarSummary } from "@/hooks/useCalendarSummary"
 import { CalendarDayCell } from "./CalendarDayCell"
+import { largestAbsNet } from "@/lib/calendar-day"
 import { CalendarDayBucket } from "@/types/calendar"
 
 /** Same local-date convention as CalendarView - see its toLocalDayKey comment. */
@@ -43,7 +44,7 @@ export function DashboardActivityStrip() {
     return map
   }, [data])
 
-  const max = data?.max ?? { expense: 0, income: 0 }
+  const maxAbsNet = largestAbsNet(data?.days ?? [])
   const totals = data?.totals ?? { expense: 0, income: 0, net: 0 }
   const hasActivity = (data?.days.length ?? 0) > 0
 
@@ -126,7 +127,7 @@ export function DashboardActivityStrip() {
                   key={key}
                   day={day}
                   bucket={summaryByDate.get(key)}
-                  max={max}
+                  maxAbsNet={maxAbsNet}
                   isToday={key === todayKey}
                   interactive={false}
                 />
