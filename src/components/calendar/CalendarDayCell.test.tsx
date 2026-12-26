@@ -77,6 +77,13 @@ describe('CalendarDayCell', () => {
       [999_500, '+1M'],
       [-1_200_000, '-1.2M'],
       [9_950_000, '+10M'],
+      // Billions and trillions keep every amount to five characters with its sign.
+      [999_499_999, '+999M'],
+      [999_500_000, '+1B'],
+      [-1_200_000_000, '-1.2B'],
+      [9_950_000_000, '+10B'],
+      [999_500_000_000, '+1T'],
+      [9_950_000_000_000, '+10T'],
     ])('shortens a net of %d to %s for a narrow cell', (net, expected) => {
       render(<CalendarDayCell day={DAY_15} bucket={netBucket(net)} maxAbsNet={10_000_000} />);
 
@@ -89,6 +96,7 @@ describe('CalendarDayCell', () => {
       [-999_499, '-₱999,499'],
       [999_500, '+₱1M'],
       [-1_200_000, '-₱1.2M'],
+      [10_000_000_000, '+₱10B'],
     ])('writes a net of %d as %s for a wide cell', (net, expected) => {
       render(<CalendarDayCell day={DAY_15} bucket={netBucket(net)} maxAbsNet={10_000_000} />);
 
