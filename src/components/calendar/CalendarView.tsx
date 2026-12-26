@@ -3,7 +3,7 @@
 import * as React from "react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { endOfMonth, format, startOfMonth } from "date-fns"
-import { CalendarX2 } from "lucide-react"
+import { ArrowLeftRight, CalendarX2 } from "lucide-react"
 import type { DayButton } from "react-day-picker"
 import { Calendar } from "@/components/ui/calendar"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -20,13 +20,13 @@ import EditTransferDrawer from "@/components/forms/EditTransferDrawer"
 import { CalendarDayBucket, CalendarDayTransaction } from "@/types/calendar"
 
 /**
- * `md` breakpoint (768px), matching the rest of the app's responsive
- * convention. Read imperatively inside the scroll effect rather than held in
+ * `lg` breakpoint (1024px), from which the day panel sits beside the grid.
+ * Below it the sidebar leaves no room for that. Read imperatively inside the scroll effect rather than held in
  * state: it only decides whether to scroll, never what to render, so putting
  * it in state would re-render the whole grid on every viewport change for no
  * visual difference.
  */
-const DESKTOP_MEDIA_QUERY = "(min-width: 768px)"
+const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)"
 
 /**
  * The app assumes a UTC+8 viewer (see project-context.md "Date Storage
@@ -109,9 +109,9 @@ export function CalendarView() {
   const dayPanelRef = React.useRef<HTMLDivElement>(null)
 
   /**
-   * On mobile the day panel sits below the grid, so a selection would
-   * otherwise land off-screen and read as "nothing happened". Desktop renders
-   * it beside the grid and needs no scroll. Honours `prefers-reduced-motion`
+   * Below `lg` the day panel sits below the grid, so a selection would
+   * otherwise land off-screen and read as "nothing happened". From `lg` it is
+   * beside the grid and needs no scroll. Honours `prefers-reduced-motion`
    * like the rest of the app.
    */
   useEffect(() => {
@@ -225,7 +225,7 @@ export function CalendarView() {
 
   return (
     <div data-testid="calendar-view">
-      <div className="grid grid-cols-1 md:grid-cols-[1fr_320px] gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6 items-start">
         <div className="flex flex-col gap-4">
           {/* No month heading here on purpose. react-day-picker already renders
               the month caption, and it is bound to the prev/next chevrons as a
@@ -284,7 +284,12 @@ export function CalendarView() {
                 showOutsideDays
                 className="[--cell-size:--spacing(11)] md:[--cell-size:--spacing(20)] w-full"
                 classNames={{
-                  day: "relative w-full h-full min-h-(--cell-size) p-0 text-center [&:first-child[data-selected=true]_button]:rounded-l-md [&:last-child[data-selected=true]_button]:rounded-r-md group/day select-none",
+                  // Real grids, so all seven columns are equal in every week.
+                  weekdays: "grid grid-cols-7 gap-1",
+                  week: "grid grid-cols-7 gap-1 mt-1",
+                  // Today is marked on the day number, not by a block behind the cell.
+                  today: "",
+                  day: "relative w-full h-full min-w-0 min-h-(--cell-size) p-0 text-center [&:first-child[data-selected=true]_button]:rounded-l-md [&:last-child[data-selected=true]_button]:rounded-r-md group/day select-none",
                 }}
                 components={{ DayButton: CalendarGridDayButton }}
               />
@@ -317,23 +322,29 @@ export function CalendarView() {
             data-testid="calendar-legend"
           >
             <span className="flex items-center gap-1.5">
-              <span className="h-[3px] w-3 rounded-full bg-text-success" aria-hidden="true" />
-              Income
+              <span
+                className="size-3 rounded-[3px] bg-[color-mix(in_oklab,var(--text-success)_28%,transparent)]"
+                aria-hidden="true"
+              />
+              Earned more
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-[3px] w-3 rounded-full bg-text-error" aria-hidden="true" />
-              Expenses
+              <span
+                className="size-3 rounded-[3px] bg-[color-mix(in_oklab,var(--text-error)_28%,transparent)]"
+                aria-hidden="true"
+              />
+              Spent more
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-1 w-1 rounded-full bg-secondary-400" aria-hidden="true" />
+              <ArrowLeftRight className="size-3" aria-hidden="true" />
               Transfer
             </span>
-            <span>scaled per channel against the heaviest day in view</span>
+            <span>stronger colour, bigger day</span>
           </div>
         </div>
 
-        {/* One panel for both breakpoints: beside the grid on desktop, stacked
-            beneath it on mobile. It used to be a vaul Drawer on mobile, which
+        {/* One panel for both breakpoints: beside the grid from `lg`, stacked
+            beneath it below that. It used to be a vaul Drawer on mobile, which
             meant the day detail covered the calendar you were browsing, and an
             edit drawer opened as a second modal on top of the first - the only
             place in the app where that happened. Inline keeps the grid visible
