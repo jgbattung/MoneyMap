@@ -519,6 +519,9 @@ async function captureDevice(
 
     for (const surface of surfacesForDevice) {
       console.log(`  [${device.slug}] ${surface.slug}`);
+      // The pointer stays where the previous surface last clicked, so the next
+      // page can open with a chart tooltip under it.
+      await page.mouse.move(0, 0);
       await surface.prepare(page, base);
       await waitForSkeletonsGone(page);
       await waitForVisualSettle(page);
