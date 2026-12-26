@@ -90,14 +90,6 @@ export async function GET(req: NextRequest) {
       { expense: 0, income: 0 }
     );
 
-    const max = days.reduce(
-      (acc, day) => ({
-        expense: Math.max(acc.expense, day.expense),
-        income: Math.max(acc.income, day.income),
-      }),
-      { expense: 0, income: 0 }
-    );
-
     const response: CalendarSummaryResponse = {
       days,
       totals: {
@@ -105,7 +97,6 @@ export async function GET(req: NextRequest) {
         income: round2(totals.income),
         net: round2(totals.income - totals.expense),
       },
-      max,
     };
 
     return NextResponse.json(response);

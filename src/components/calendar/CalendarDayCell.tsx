@@ -1,9 +1,11 @@
 "use client"
 
 import * as React from "react"
+import { ArrowLeftRight } from "lucide-react"
 import { CalendarDayBucket } from "@/types/calendar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
+import { dayNet, formatFullNet, formatShortNet, netTint } from "@/lib/calendar-day"
 
 /**
  * Extends the full set of native button props so react-day-picker's own
@@ -18,8 +20,8 @@ export interface CalendarDayCellProps
   day: Date
   /** This day's activity bucket, or undefined for a day with no activity. */
   bucket?: CalendarDayBucket
-  /** Per-channel maxima across the visible window, driving bar width. */
-  max: { expense: number; income: number }
+  /** Largest absolute net across the loaded days, the top of the tint scale. */
+  maxAbsNet: number
   isToday?: boolean
   isSelected?: boolean
   isOutside?: boolean
@@ -43,20 +45,6 @@ export interface CalendarDayCellProps
 }
 
 /**
- * Bar width as a percentage of the channel maximum, with a 6% floor so any
- * non-zero activity is always visible instead of reading as empty.
- */
-function barWidthPercent(amount: number, max: number): number {
-  if (amount <= 0) return 0
-  if (max <= 0) return 100
-  return Math.max(6, (amount / max) * 100)
-}
-
-function formatWholePeso(amount: number): string {
-  return Math.round(Math.abs(amount)).toLocaleString("en-PH")
-}
-
-/**
  * Local calendar-day key ("YYYY-MM-DD") for the `data-day` attribute.
  * Deliberately NOT `toISOString()` - `day` is a local-midnight Date built by
  * react-day-picker, and `.toISOString()` converts to UTC first, which rolls
@@ -72,124 +60,126 @@ function toLocalDateKey(date: Date): string {
 }
 
 /**
- * The custom react-day-picker DayButton for the Activity Calendar. Renders
- * the day number, an optional desktop-only net figure, and a footer with
- * income/expense bars plus a permanently-reserved transfer-dot gutter so bar
- * lengths stay comparable whether or not a day has a transfer.
+ * The custom react-day-picker DayButton for the Activity Calendar. A money
+ * day is tinted by its net and shows that net, short in a narrow cell and in
+ * full in a wide one; a transfer day carries an icon in the top-right corner.
  */
 export function CalendarDayCell({
   day,
   bucket,
-  max,
+  maxAbsNet,
   isToday,
   isSelected,
   isOutside,
   interactive = true,
   isLoading = false,
   className,
+  style,
   ...buttonProps
 }: CalendarDayCellProps) {
   const hasActivity =
     !isLoading &&
     !!bucket &&
     bucket.expenseCount + bucket.incomeCount + bucket.transferCount > 0
-  const hasTransfer = !!bucket && bucket.transferCount > 0
-  const net = bucket ? bucket.income - bucket.expense : 0
-
-  const incomeWidth = bucket ? barWidthPercent(bucket.income, max.income) : 0
-  const expenseWidth = bucket ? barWidthPercent(bucket.expense, max.expense) : 0
+  const hasTransfer = !isLoading && !!bucket && bucket.transferCount > 0
+  const isMoneyDay = !isLoading && !!bucket && bucket.incomeCount + bucket.expenseCount > 0
+  const net = bucket ? dayNet(bucket) : 0
+  const tint = isMoneyDay ? netTint(net, maxAbsNet) : null
+  const amountColor = !tint
+    ? "text-muted-foreground"
+    : tint.tone === "success"
+      ? "text-text-success"
+      : "text-text-error"
 
   const sharedClassName = cn(
     // `min-h-(--cell-size)` must live on the cell itself, not only on the
     // grid slot around it. `h-full` is `height: 100%`, which resolves against
     // the PARENT's height - and the parent only carries a min-height, so the
     // cell would fall back to content height and a day with no activity would
-    // render about half as tall as one with bars. Owning the min-height here
-    // makes every cell uniform in both the month grid and the dashboard strip,
-    // and keeps it driven by the `--cell-size` custom property (which each
-    // surface sets for its own breakpoints) rather than a hardcoded pixel value.
-    "group/day-cell relative flex h-full min-h-(--cell-size) w-full flex-col items-start gap-1 rounded-lg p-1.5 text-left transition-colors",
-    interactive && "hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-    hasActivity ? "bg-card/40 border border-border/40" : "border border-transparent",
+    // render shorter than an active one. Owning the min-height here makes
+    // every cell uniform in both the month grid and the dashboard strip, and
+    // keeps it driven by the `--cell-size` custom property (which each surface
+    // sets for its own breakpoints) rather than a hardcoded pixel value.
+    //
+    // The root is the query container, so it carries no padding: the inner
+    // span does.
+    "@container/day-cell relative flex h-full min-h-(--cell-size) w-full flex-col rounded-lg border text-left transition-colors",
+    // Border and outline only, so hover and focus never repaint the tint and
+    // focus does not replace the selected day's ring.
+    interactive &&
+      "hover:border-foreground/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+    hasActivity ? "border-border/40" : "border-transparent",
+    // Mixed into transparent, so it lies over whatever surface the cell is on.
+    tint?.tone === "success" &&
+      "bg-[color-mix(in_oklab,var(--text-success)_var(--day-tint),transparent)]",
+    tint?.tone === "error" &&
+      "bg-[color-mix(in_oklab,var(--text-error)_var(--day-tint),transparent)]",
     isSelected && "ring-2 ring-primary/60",
     isOutside && "opacity-40",
     className
   )
 
+  const sharedStyle = tint
+    ? ({ ...style, "--day-tint": `${tint.percent}%` } as React.CSSProperties)
+    : style
+
   const content = (
-    <>
-      <span
-        className={cn(
-          "text-xs font-medium leading-[1.2]",
-          isToday
-            ? "text-primary"
-            : hasActivity
-              ? "text-foreground"
-              : "text-muted-foreground/50"
+    // Vertical padding stays at 3px below `md` even in a wide cell: the stack
+    // has to fit the 44px cell, or active weeks grow past empty ones. 82px is
+    // the content box of an 84px cell.
+    <span className="flex w-full flex-1 flex-col items-start gap-0.5 p-[3px] @min-[82px]/day-cell:px-1.5 md:@min-[82px]/day-cell:py-1.5">
+      <span className="flex w-full items-start justify-between">
+        <span
+          className={cn(
+            "flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-medium leading-none",
+            isToday
+              ? "bg-primary text-primary-foreground"
+              : hasActivity
+                ? "text-foreground"
+                : "text-muted-foreground/50"
+          )}
+        >
+          {day.getDate()}
+        </span>
+        {hasTransfer && (
+          <ArrowLeftRight
+            role="img"
+            aria-label="Transfer"
+            className="size-2.5 shrink-0 text-muted-foreground @min-[82px]/day-cell:size-3"
+          />
         )}
-      >
-        {day.getDate()}
       </span>
 
       {isLoading && !isOutside && (
         <Skeleton
           data-testid="cell-net-skeleton"
-          className="hidden md:block h-3 w-12 rounded"
+          className="h-2.5 w-6 rounded @min-[82px]/day-cell:h-3 @min-[82px]/day-cell:w-12"
         />
       )}
 
-      {hasActivity && (
-        <span
-          className={cn(
-            // `text-xs` (12px). It shares the day number's size rather than
-            // sitting a step below it; they stay distinguishable by family
-            // (mono vs sans) and by the gain/loss colour. `text-xxs` and
-            // `text-xxxs` were both tried and read as too small for a peso
-            // figure at this density.
-            "hidden md:block text-numeric text-xs leading-none",
-            net >= 0 ? "text-text-success" : "text-text-error"
-          )}
-        >
-          {net >= 0 ? "+" : "-"}₱{formatWholePeso(net)}
-        </span>
+      {isMoneyDay && (
+        <>
+          <span
+            data-testid="day-amount-short"
+            className={cn(
+              "text-numeric text-xxs leading-none whitespace-nowrap @min-[82px]/day-cell:hidden",
+              amountColor
+            )}
+          >
+            {formatShortNet(net)}
+          </span>
+          <span
+            data-testid="day-amount-full"
+            className={cn(
+              "text-numeric hidden text-xs leading-none whitespace-nowrap @min-[82px]/day-cell:block",
+              amountColor
+            )}
+          >
+            {formatFullNet(net)}
+          </span>
+        </>
       )}
-
-      <div className="mt-auto flex w-full items-end gap-1">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          {isLoading && !isOutside && (
-            <Skeleton
-              data-testid="cell-bar-skeleton"
-              className="h-[3px] w-2/3 rounded-full"
-            />
-          )}
-          {incomeWidth > 0 && (
-            <span
-              data-testid="income-bar"
-              className="h-[3px] rounded-full bg-text-success"
-              style={{ width: `${incomeWidth}%` }}
-            />
-          )}
-          {expenseWidth > 0 && (
-            <span
-              data-testid="expense-bar"
-              className="h-[3px] rounded-full bg-text-error"
-              style={{ width: `${expenseWidth}%` }}
-            />
-          )}
-        </div>
-        {/* Permanently reserved gutter: bars can never run under the dot,
-            and bar lengths stay comparable across days regardless of
-            whether this day actually has a transfer. */}
-        <div className="flex w-1 flex-shrink-0 items-center justify-center">
-          {hasTransfer && (
-            <span
-              data-testid="transfer-dot"
-              className="h-1 w-1 rounded-full bg-secondary-400"
-            />
-          )}
-        </div>
-      </div>
-    </>
+    </span>
   )
 
   if (!interactive) {
@@ -200,7 +190,9 @@ export function CalendarDayCell({
         data-selected={isSelected || undefined}
         data-today={isToday || undefined}
         data-has-activity={hasActivity || undefined}
+        data-tint={tint?.tone}
         className={sharedClassName}
+        style={sharedStyle}
       >
         {content}
       </div>
@@ -216,7 +208,9 @@ export function CalendarDayCell({
       data-selected={isSelected || undefined}
       data-today={isToday || undefined}
       data-has-activity={hasActivity || undefined}
+      data-tint={tint?.tone}
       className={sharedClassName}
+      style={sharedStyle}
     >
       {content}
     </button>

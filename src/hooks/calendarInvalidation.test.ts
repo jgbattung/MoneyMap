@@ -37,7 +37,6 @@ const summaryResponse = {
     },
   ],
   totals: { expense: 100, income: 0, net: -100 },
-  max: { expense: 100, income: 0 },
 };
 
 const dayResponse = {

@@ -11,7 +11,6 @@ export interface CalendarDayBucket {
 export interface CalendarSummaryResponse {
   days: CalendarDayBucket[];
   totals: { expense: number; income: number; net: number };
-  max: { expense: number; income: number };
 }
 
 export interface CalendarDayTransaction {

@@ -23,14 +23,13 @@ const activeSummary = {
       },
     ],
     totals: { expense: 500, income: 2000, net: 1500 },
-    max: { expense: 500, income: 2000 },
   },
   isLoading: false,
   error: null,
 };
 
 const emptySummary = {
-  data: { days: [], totals: { expense: 0, income: 0, net: 0 }, max: { expense: 0, income: 0 } },
+  data: { days: [], totals: { expense: 0, income: 0, net: 0 } },
   isLoading: false,
   error: null,
 };
@@ -38,6 +37,10 @@ const emptySummary = {
 beforeEach(() => {
   vi.clearAllMocks();
   mockUseCalendarSummary.mockReturnValue(emptySummary);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('DashboardActivityStrip', () => {
@@ -69,19 +72,32 @@ describe('DashboardActivityStrip', () => {
     expect(link.querySelector('[data-slot="button"]')).toBeTruthy();
   });
 
-  it('renders a skeleton while loading, bound to the same --cell-size as the loaded grid', () => {
+  it('keeps the weekday row and the cell size while loading, so the strip does not jump', () => {
+    // The wrapper around the weekday row is what sets `--cell-size` for the row
+    // of cells beneath it, at both the phone and the `md` size.
+    const cellSizeClasses = () => {
+      const wrapper = screen.queryByTestId('dashboard-strip-weekdays')?.parentElement;
+      return Array.from(wrapper?.classList ?? []).filter((name) => name.includes('--cell-size:'));
+    };
+
+    mockUseCalendarSummary.mockReturnValue(activeSummary);
+    const { rerender } = render(<DashboardActivityStrip />);
+    const loadedSizes = cellSizeClasses();
+    expect(loadedSizes).toEqual(['[--cell-size:--spacing(11)]', 'md:[--cell-size:--spacing(16)]']);
+
     mockUseCalendarSummary.mockReturnValue({ data: undefined, isLoading: true, error: null });
+    rerender(<DashboardActivityStrip />);
 
-    const { container } = render(<DashboardActivityStrip />);
+    expect(cellSizeClasses()).toEqual(loadedSizes);
+    expect(screen.getByTestId('dashboard-strip-weekdays').children).toHaveLength(7);
+    expect(screen.queryByText('No activity this week')).toBeNull();
 
-    const skeletonGrid = screen.getByTestId('dashboard-strip-skeleton');
-    expect(skeletonGrid.className).toContain('--cell-size:--spacing(11)');
-
-    const skeletonCells = container.querySelectorAll('[data-slot="skeleton"]');
-    expect(skeletonCells.length).toBe(7);
-    for (const cell of Array.from(skeletonCells)) {
-      expect(cell.className).toContain('min-h-(--cell-size)');
-      expect(cell.className).not.toContain('aspect-square');
+    const placeholders = screen
+      .getByTestId('dashboard-strip-skeleton')
+      .querySelectorAll('[data-slot="skeleton"]');
+    expect(placeholders).toHaveLength(7);
+    for (const placeholder of Array.from(placeholders)) {
+      expect(placeholder.className).toContain('min-h-(--cell-size)');
     }
   });
 
@@ -125,10 +141,6 @@ describe('DashboardActivityStrip', () => {
   });
 
   describe('weekday row', () => {
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
     it('renders a weekday-initial row aligned to the seven cells, derived from the actual window', () => {
       // 2026-07-29 is a Wednesday; the window is the 7 days ending on it.
       vi.useFakeTimers({ toFake: ['Date'] });
@@ -164,6 +176,48 @@ describe('DashboardActivityStrip', () => {
       expect(letters.at(-1)).toBe('M');
       expect(letters).toEqual(['T', 'W', 'T', 'F', 'S', 'S', 'M']);
     });
+  });
+
+  it('scales tints against the largest net in the week, not the largest income or expense', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-07-29T12:00:00.000Z'));
+    mockUseCalendarSummary.mockReturnValue({
+      data: {
+        days: [
+          {
+            // High income and expense, small net: it must not set the scale.
+            date: '2026-07-28',
+            expense: 9900,
+            income: 10000,
+            transfer: 0,
+            expenseCount: 1,
+            incomeCount: 1,
+            transferCount: 0,
+          },
+          {
+            date: '2026-07-29',
+            expense: 400,
+            income: 0,
+            transfer: 0,
+            expenseCount: 1,
+            incomeCount: 0,
+            transferCount: 0,
+          },
+        ],
+        totals: { expense: 10300, income: 10000, net: -300 },
+      },
+      isLoading: false,
+      error: null,
+    });
+
+    const { container } = render(<DashboardActivityStrip />);
+
+    const mixed = container.querySelector('div[data-day="2026-07-28"]') as HTMLElement;
+    const loss = container.querySelector('div[data-day="2026-07-29"]') as HTMLElement;
+    expect(loss.getAttribute('data-tint')).toBe('error');
+    expect(loss.style.getPropertyValue('--day-tint')).toBe('28%');
+    expect(mixed.getAttribute('data-tint')).toBe('success');
+    expect(mixed.style.getPropertyValue('--day-tint')).toBe('17%');
   });
 
   // The strip is a link into the calendar, not an expandable surface, so its
