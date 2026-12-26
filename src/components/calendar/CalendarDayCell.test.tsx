@@ -4,8 +4,9 @@ import { CalendarDayCell } from './CalendarDayCell';
 import { CalendarDayBucket } from '@/types/calendar';
 
 const maxAbsNet = 1000;
-const DAY_15 = new Date('2026-07-15T00:00:00.000Z');
-const DAY_16 = new Date('2026-07-16T00:00:00.000Z');
+// Local dates, as the calendar passes them: the cell shows the local day.
+const DAY_15 = new Date(2026, 6, 15);
+const DAY_16 = new Date(2026, 6, 16);
 
 function makeBucket(overrides: Partial<CalendarDayBucket> = {}): CalendarDayBucket {
   return {
