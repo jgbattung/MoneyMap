@@ -43,7 +43,7 @@ const mockUseEarliestTransaction = vi.mocked(useEarliestTransaction);
 const mockUseCalendarDay = vi.mocked(useCalendarDay);
 
 const emptySummary = {
-  data: { days: [], totals: { expense: 0, income: 0, net: 0 }, max: { expense: 0, income: 0 } },
+  data: { days: [], totals: { expense: 0, income: 0, net: 0 } },
   isLoading: false,
   error: null,
 };
@@ -62,7 +62,6 @@ const activeSummary = {
       },
     ],
     totals: { expense: 500, income: 2000, net: 1500 },
-    max: { expense: 500, income: 2000 },
   },
   isLoading: false,
   error: null,
@@ -286,23 +285,30 @@ describe('CalendarView', () => {
       expect(container.querySelectorAll('td[data-day]').length).toBeGreaterThan(0);
     });
 
-    it('shows placeholders inside the cells while loading, keeping real day numbers', () => {
+    it('shows one placeholder per in-month cell while loading, keeping real day numbers', () => {
       mockUseCalendarSummary.mockReturnValue({ data: undefined, isLoading: true, error: null });
 
       const { container } = render(<CalendarView />);
 
-      // Day numbers are known without the response, so they render for real.
-      const cell = container.querySelector(
-        'td[data-day="2026-07-15"] [data-slot="calendar-day-cell"]'
-      ) as HTMLElement;
-      expect(cell).toBeTruthy();
-      expect(cell.textContent).toContain('15');
+      const cells = Array.from(
+        container.querySelectorAll<HTMLElement>('button[data-slot="calendar-day-cell"]')
+      );
+      const inMonth = cells.filter((cell) => cell.dataset.day?.startsWith('2026-07-'));
+      const adjacent = cells.filter((cell) => !cell.dataset.day?.startsWith('2026-07-'));
+      expect(inMonth).toHaveLength(31);
+      expect(adjacent.length).toBeGreaterThan(0);
 
-      // Only the data-dependent figures are placeholders.
-      expect(container.querySelectorAll('[data-testid="cell-bar-skeleton"]').length)
-        .toBeGreaterThan(0);
-      expect(container.querySelector('[data-testid="income-bar"]')).toBeNull();
-      expect(container.querySelector('[data-testid="expense-bar"]')).toBeNull();
+      for (const cell of inMonth) {
+        // Day numbers are known without the response, so they render for real.
+        expect(cell.textContent).toBe(String(Number(cell.dataset.day?.slice(-2))));
+        const placeholders = cell.querySelectorAll('[data-slot="skeleton"]');
+        expect(placeholders).toHaveLength(1);
+        // Shown at every width, not from a breakpoint up.
+        expect(placeholders[0].classList.contains('hidden')).toBe(false);
+      }
+      for (const cell of adjacent) {
+        expect(cell.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+      }
     });
   });
 
@@ -366,28 +372,69 @@ describe('CalendarView', () => {
     });
   });
 
-  it('demotes the legend to caption scale with inline swatches instead of prose', () => {
+  it('explains the tint in a caption-scale legend', () => {
     mockUseCalendarSummary.mockReturnValue(activeSummary);
 
     render(<CalendarView />);
 
     const legend = screen.getByTestId('calendar-legend');
-    const withinLegend = within(legend);
+    const entries = Array.from(legend.children);
+    expect(entries.map((entry) => entry.textContent)).toEqual([
+      'Earned more',
+      'Spent more',
+      'Transfer',
+      'stronger colour, bigger day',
+    ]);
 
-    expect(withinLegend.getByText('scaled per channel against the heaviest day in view')).toBeTruthy();
-    expect(withinLegend.getByText('Income')).toBeTruthy();
-    expect(withinLegend.getByText('Expenses')).toBeTruthy();
-    expect(withinLegend.getByText('Transfer')).toBeTruthy();
+    // Each label sits beside the mark it explains.
+    expect(entries[0].innerHTML).toContain('--text-success');
+    expect(entries[1].innerHTML).toContain('--text-error');
+    expect(entries[2].querySelector('svg')).toBeTruthy();
 
     // Caption scale, not body scale. `text-xxs` (10px) was tried and read as
     // too small for a line the user is meant to actually read.
     expect(legend.className).toContain('text-xs');
     expect(legend.className).not.toContain('text-sm');
+  });
 
-    // Swatches, not prose describing colours.
-    expect(legend.querySelector('.bg-text-success.rounded-full')).toBeTruthy();
-    expect(legend.querySelector('.bg-text-error.rounded-full')).toBeTruthy();
-    expect(legend.querySelector('.bg-secondary-400.rounded-full')).toBeTruthy();
+  it('scales tints against the largest net in the month, not the largest income or expense', () => {
+    mockUseCalendarSummary.mockReturnValue({
+      data: {
+        days: [
+          {
+            // High income and expense, small net: it must not set the scale.
+            date: '2026-07-14',
+            expense: 9900,
+            income: 10000,
+            transfer: 0,
+            expenseCount: 1,
+            incomeCount: 1,
+            transferCount: 0,
+          },
+          {
+            date: '2026-07-15',
+            expense: 400,
+            income: 0,
+            transfer: 0,
+            expenseCount: 1,
+            incomeCount: 0,
+            transferCount: 0,
+          },
+        ],
+        totals: { expense: 10300, income: 10000, net: -300 },
+      },
+      isLoading: false,
+      error: null,
+    });
+
+    const { container } = render(<CalendarView />);
+
+    const mixed = container.querySelector('button[data-day="2026-07-14"]') as HTMLElement;
+    const loss = container.querySelector('button[data-day="2026-07-15"]') as HTMLElement;
+    expect(loss.getAttribute('data-tint')).toBe('error');
+    expect(loss.style.getPropertyValue('--day-tint')).toBe('28%');
+    expect(mixed.getAttribute('data-tint')).toBe('success');
+    expect(mixed.style.getPropertyValue('--day-tint')).toBe('17%');
   });
 
   it('selecting a day passes that date to the day panel', () => {
@@ -583,8 +630,7 @@ describe('CalendarView', () => {
       ) as HTMLElement;
       expect(outside).toBeTruthy();
       expect(outside.getAttribute('data-has-activity')).toBeNull();
-      expect(outside.querySelector('[data-testid="income-bar"]')).toBeNull();
-      expect(outside.querySelector('[data-testid="expense-bar"]')).toBeNull();
+      expect(outside.getAttribute('data-tint')).toBeNull();
     });
   });
 

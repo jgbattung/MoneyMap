@@ -22,7 +22,6 @@ function createWrapper() {
 const mockResponse = {
   days: [{ date: '2026-07-29', expense: 100, income: 0, transfer: 0, expenseCount: 1, incomeCount: 0, transferCount: 0 }],
   totals: { expense: 100, income: 0, net: -100 },
-  max: { expense: 100, income: 0 },
 };
 
 beforeEach(() => {

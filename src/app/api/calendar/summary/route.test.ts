@@ -82,7 +82,7 @@ describe('GET /api/calendar/summary', () => {
     expect(response.status).toBe(400);
   });
 
-  it('returns days/totals/max for a valid range with activity', async () => {
+  it('returns days/totals for a valid range with activity', async () => {
     vi.mocked(db.expenseTransaction.groupBy).mockResolvedValue([
       { date: new Date('2026-07-05T00:00:00.000Z'), _sum: { amount: '100.00' }, _count: 1 } as any,
     ]);
@@ -99,7 +99,6 @@ describe('GET /api/calendar/summary', () => {
     expect(response.status).toBe(200);
     expect(data.days).toHaveLength(3);
     expect(data.totals).toEqual({ expense: 100, income: 5000, net: 4900 });
-    expect(data.max).toEqual({ expense: 100, income: 5000 });
 
     // No day whose counts are all zero.
     for (const day of data.days) {
@@ -154,7 +153,6 @@ describe('GET /api/calendar/summary', () => {
     expect(response.status).toBe(200);
     expect(data.days).toEqual([]);
     expect(data.totals).toEqual({ expense: 0, income: 0, net: 0 });
-    expect(data.max).toEqual({ expense: 0, income: 0 });
   });
 
   it('returns 500 on database error', async () => {
