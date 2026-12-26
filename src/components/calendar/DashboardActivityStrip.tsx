@@ -25,8 +25,8 @@ function formatSignedPeso(amount: number): string {
 /**
  * Compact 7-day activity strip for the dashboard. Same cell component, same
  * encoding as the full calendar. Weekly rather than monthly is deliberate: a
- * month in one row gives each day ~10px on a phone, making the bars
- * sub-pixel. It is a link into the calendar view, not an expandable surface
+ * month in one row gives each day ~10px on a phone, too narrow for an
+ * amount. It is a link into the calendar view, not an expandable surface
  * - cells here mark today but carry no click/selection behavior.
  */
 export function DashboardActivityStrip() {
@@ -60,7 +60,9 @@ export function DashboardActivityStrip() {
 
   return (
     <div className="flex flex-col gap-4" data-testid="dashboard-activity-strip">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* `min-h-9` holds the net figure's height, so it appearing after the
+          fetch does not push the strip down. */}
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-foreground tracking-tight">Weekly Activity</h2>
         {!isLoading && !error && (
           <div className="flex flex-col items-end">
@@ -80,23 +82,14 @@ export function DashboardActivityStrip() {
         )}
       </div>
 
-      {isLoading ? (
-        <div
-          className="grid grid-cols-7 gap-1 [--cell-size:--spacing(11)]"
-          data-testid="dashboard-strip-skeleton"
-        >
-          {Array.from({ length: 7 }).map((_, i) => (
-            <Skeleton key={i} className="min-h-(--cell-size) rounded-lg" />
-          ))}
-        </div>
-      ) : error ? (
+      {!isLoading && error ? (
         <EmptyState
           icon={CalendarX2}
           title="Couldn't load this week"
           description="Something went wrong fetching recent activity."
           variant="widget"
         />
-      ) : !hasActivity ? (
+      ) : !isLoading && !hasActivity ? (
         <EmptyState
           icon={CalendarX2}
           title="No activity this week"
@@ -104,11 +97,14 @@ export function DashboardActivityStrip() {
           variant="widget"
         />
       ) : (
-        <div className="[--cell-size:--spacing(11)] md:[--cell-size:--spacing(16)]">
-          {/* The desktop-only net figure inside each cell needs headroom: at the
-              44px mobile size its content would overflow once it appears. The
-              cell reads `--cell-size` itself, so this wrapper is the only place
-              the strip's cell height is declared. */}
+        /* The one place the strip's cell height is declared, shared by the
+           loading and loaded states so they cannot differ. The cell reads
+           `--cell-size` itself; from `md` it is taller to give the amount
+           headroom. */
+        <div
+          className="[--cell-size:--spacing(11)] md:[--cell-size:--spacing(16)]"
+          data-testid={isLoading ? "dashboard-strip-skeleton" : undefined}
+        >
           <div className="grid grid-cols-7 gap-1" data-testid="dashboard-strip-weekdays">
             {days.map((day) => (
               <span
@@ -122,7 +118,9 @@ export function DashboardActivityStrip() {
           <div className="grid grid-cols-7 gap-1 mt-1">
             {days.map((day) => {
               const key = toLocalDayKey(day)
-              return (
+              return isLoading ? (
+                <Skeleton key={key} className="min-h-(--cell-size) rounded-lg" />
+              ) : (
                 <CalendarDayCell
                   key={key}
                   day={day}
