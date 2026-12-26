@@ -372,6 +372,43 @@ describe('CalendarView', () => {
     });
   });
 
+  describe('scrolling to the day panel on selection', () => {
+    let scrolledTo: Element[];
+
+    beforeEach(() => {
+      mockUseCalendarSummary.mockReturnValue(activeSummary);
+      scrolledTo = [];
+      vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+        scrolledTo.push(this);
+      });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function selectDayAtViewportWidth(width: number) {
+      vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
+        const minWidth = /min-width:\s*(\d+)px/.exec(query);
+        return { matches: !!minWidth && width >= Number(minWidth[1]) } as MediaQueryList;
+      });
+      const { container } = render(<CalendarView />);
+      fireEvent.click(container.querySelector('button[data-day="2026-07-15"]') as HTMLElement);
+    }
+
+    it('brings the panel into view at 1023px, where it is stacked under the grid', () => {
+      selectDayAtViewportWidth(1023);
+
+      expect(scrolledTo).toEqual([screen.getByTestId('calendar-day-panel')]);
+    });
+
+    it('leaves the page where it is at 1024px, where the panel is beside the grid', () => {
+      selectDayAtViewportWidth(1024);
+
+      expect(scrolledTo).toEqual([]);
+    });
+  });
+
   it('explains the tint in a caption-scale legend', () => {
     mockUseCalendarSummary.mockReturnValue(activeSummary);
 
