@@ -107,7 +107,7 @@ const CreateExpenseTypeDrawer = ({ open, onOpenChange, className }: CreateExpens
         <Form {...form}>
           <form
             onSubmit={form.handleSubmit(onSubmit)}
-            className="flex flex-col h-full"
+            className="flex flex-1 min-h-0 flex-col"
           >
             <DrawerHeader className="flex-shrink-0">
               <DrawerTitle className="text-xl">Add Budget</DrawerTitle>

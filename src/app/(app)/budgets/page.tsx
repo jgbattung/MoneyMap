@@ -89,7 +89,7 @@ const Budgets = () => {
       <CreateExpenseTypeDrawer
         open={createExpenseTypeDrawerOpen}
         onOpenChange={setCreateExpenseTypeDrawerOpen}
-        className="block md:hidden"
+        className="md:hidden"
       />
 
       <EditExpenseTypeSheet
@@ -102,7 +102,7 @@ const Budgets = () => {
       <EditExpenseTypeDrawer
         open={editExpenseTypeDrawerOpen}
         onOpenChange={setEditExpenseTypeDrawerOpen}
-        className='block md:hidden'
+        className='md:hidden'
         budgetId={selectedExpenseTypeId}
       />
 
