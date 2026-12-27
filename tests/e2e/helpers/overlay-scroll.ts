@@ -107,10 +107,10 @@ function describe(control: Handle) {
   });
 }
 
-// Waits for the opening transition or animation of the overlay to finish.
+// Waits for the opening transition or animation of the overlay to end. A cancelled one rejects, but has ended too.
 export async function settle(overlay: Locator) {
   await overlay.evaluate((el) =>
-    Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished))
+    Promise.allSettled(el.getAnimations({ subtree: true }).map((animation) => animation.finished))
   );
 }
 

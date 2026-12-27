@@ -35,10 +35,10 @@ async function expectSameTop(a: Locator, b: Locator) {
   expect(await topDrift(a, b)).toBeLessThanOrEqual(TOLERANCE);
 }
 
-// Waits for the sheet/drawer slide-in (CSS transitions and animations) to finish.
+// Waits for the sheet/drawer slide-in (CSS transitions and animations) to end. A cancelled one rejects, but has ended too.
 async function settle(dialog: Locator) {
   await dialog.evaluate((el) =>
-    Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished))
+    Promise.allSettled(el.getAnimations({ subtree: true }).map((animation) => animation.finished))
   );
 }
 
