@@ -155,8 +155,8 @@ const editFromList = (path: string, name: string, lastButton: string) => async (
 // Calendar opens the edit drawers on desktop too.
 async function clickInCalendar(page: Page, name: string) {
   await page.clock.setFixedTime(SEED_DAY);
-  await page.goto("/transactions");
-  await page.getByRole("radio", { name: "Calendar" }).click();
+  // Not the Calendar button: a click before the page is interactive is lost.
+  await page.goto("/transactions?view=calendar");
   await page.getByRole("button", { name: /^Today/ }).click();
   await page.getByTestId("calendar-day-panel").getByText(name).click();
 }
