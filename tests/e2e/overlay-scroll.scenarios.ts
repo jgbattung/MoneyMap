@@ -49,6 +49,10 @@ const ALL_SIZES = [...PHONES, ...DESKTOP];
 // Seeded by the spec.
 export const SUBCATEGORIES = Array.from({ length: 12 }, (_, i) => `Subcategory ${i + 1}`);
 
+// The day the spec's transactions are on. Read once, so a run that passes midnight keeps one day.
+const now = new Date();
+export const SEED_DAY = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+
 const button = (scope: Page | Locator, name: string) => scope.getByRole("button", { name, exact: true });
 
 // Waits for the overlay's last button, so a loading state is never measured in its place.
@@ -136,6 +140,7 @@ const editFromList = (path: string, name: string, lastButton: string) => async (
 
 // Calendar opens the edit drawers on desktop too.
 async function clickInCalendar(page: Page, name: string) {
+  await page.clock.setFixedTime(SEED_DAY);
   await page.goto("/transactions");
   await page.getByRole("radio", { name: "Calendar" }).click();
   await page.getByRole("button", { name: /^Today/ }).click();
