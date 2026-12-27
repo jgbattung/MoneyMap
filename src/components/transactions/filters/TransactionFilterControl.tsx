@@ -107,8 +107,11 @@ export function TransactionFilterControl({
       <PopoverTrigger asChild>
         <FilterButton variant="desktop" count={activeCount} />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[400px] p-4">
-        <div className="flex flex-col gap-4">
+      <PopoverContent
+        align="end"
+        className="flex max-h-(--radix-popover-content-available-height) w-[400px] flex-col gap-4 p-4"
+      >
+        <div className="-mx-4 -mb-1 min-h-0 overflow-y-auto px-4 pb-1">
           <TransactionFilterFields
             kind={kind}
             draft={draft}
@@ -117,8 +120,8 @@ export function TransactionFilterControl({
             hideAccount={hideAccount}
             layout="desktop"
           />
-          <div className="border-t pt-3">{footer}</div>
         </div>
+        <div className="border-t pt-3">{footer}</div>
       </PopoverContent>
     </Popover>
   );
