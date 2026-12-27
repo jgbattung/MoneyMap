@@ -254,7 +254,7 @@ const EditExpenseTypeDrawer = ({ open, onOpenChange, budgetId, className }: Edit
                 </DrawerDescription>
               </DrawerHeader>
               
-              <DrawerFooter>
+              <DrawerFooter className="mt-0">
                 <Button
                   onClick={() => window.location.reload()}
                   className="w-full"
@@ -273,7 +273,7 @@ const EditExpenseTypeDrawer = ({ open, onOpenChange, budgetId, className }: Edit
             </>
           ) : (
             <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className='flex flex-col h-full'>
+              <form onSubmit={form.handleSubmit(onSubmit)} className='flex flex-1 min-h-0 flex-col'>
                 <DrawerHeader className="flex-shrink-0">
                   <DrawerTitle className='text-xl'>
                     Edit budget

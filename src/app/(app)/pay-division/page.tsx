@@ -46,7 +46,7 @@ const PayDivision = () => {
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
         plan={editingPlan}
-        className="block md:hidden"
+        className="md:hidden"
       />
 
       <Tabs value={tab} onValueChange={setTab}>

@@ -44,7 +44,7 @@ const Recurring = () => {
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
         rule={editingRule}
-        className="block md:hidden"
+        className="md:hidden"
       />
 
       {isLoading ? (
