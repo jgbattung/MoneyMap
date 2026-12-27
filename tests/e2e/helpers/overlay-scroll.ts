@@ -18,14 +18,14 @@ const MAX_IDLE_WHEELS = 3; // wheels in a row that move nothing before a control
 type Handle = ElementHandle<SVGElement | HTMLElement>;
 
 // Reads where a control is, how far to wheel to bring it in, and where to put the pointer.
-// Waits for the position to hold still first, because a wheel event scrolls asynchronously.
-function measure(control: Handle, overlay: Handle) {
-  return control.evaluate(async (el, overlayEl) => {
+// Waits for the position to hold still for `stillFrames` first, because a wheel event scrolls
+// asynchronously. Pass 0 only when nothing has moved since the last wait.
+function measure(control: Handle, overlay: Handle, stillFrames = 8) {
+  return control.evaluate(async (el, { overlayEl, stillFrames }) => {
     const TOLERANCE = 1; // px, for fractional layout
-    const STILL_FRAMES = 8;
 
     let lastTop = el.getBoundingClientRect().top;
-    for (let still = 0; still < STILL_FRAMES; ) {
+    for (let still = 0; still < stillFrames; ) {
       await new Promise(requestAnimationFrame);
       const top = el.getBoundingClientRect().top;
       still = top === lastTop ? still + 1 : 0;
@@ -89,7 +89,7 @@ function measure(control: Handle, overlay: Handle) {
     };
 
     return { inside, top: box.top, wheelBy, pointer };
-  }, overlay);
+  }, { overlayEl: overlay, stillFrames });
 }
 
 function describe(control: Handle) {
@@ -125,7 +125,8 @@ export async function findUnreachableControls(page: Page, overlay: Locator): Pro
     if (!(await control.isVisible())) continue;
     checked++;
 
-    let position = await measure(control, overlayHandle);
+    // The overlay has settled, and the previous control's last measurement waited for its scroll to end.
+    let position = await measure(control, overlayHandle, 0);
     for (let wheels = 0, idle = 0; !position.inside && wheels < MAX_WHEELS && idle < MAX_IDLE_WHEELS; wheels++) {
       await page.mouse.move(position.pointer.x, position.pointer.y);
       await page.mouse.wheel(0, position.wheelBy);
