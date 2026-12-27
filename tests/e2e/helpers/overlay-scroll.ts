@@ -19,13 +19,14 @@ type Handle = ElementHandle<SVGElement | HTMLElement>;
 
 // Reads where a control is, how far to wheel to bring it in, and where to put the pointer.
 // Waits for the position to hold still for `stillFrames` first, because a wheel event scrolls
-// asynchronously. Pass 0 only when nothing has moved since the last wait.
-function measure(control: Handle, overlay: Handle, stillFrames = 8) {
-  return control.evaluate(async (el, { overlayEl, stillFrames }) => {
+// asynchronously. Pass 0 only when nothing has moved since the last wait. Pass the position before
+// the wheel as `from`: once the control has left it, the scroll has begun and a shorter wait will do.
+function measure(control: Handle, overlay: Handle, stillFrames = 8, from?: number) {
+  return control.evaluate(async (el, { overlayEl, stillFrames, from }) => {
     const TOLERANCE = 1; // px, for fractional layout
 
     let lastTop = el.getBoundingClientRect().top;
-    for (let still = 0; still < stillFrames; ) {
+    for (let still = 0; still < (from === undefined || lastTop === from ? stillFrames : 3); ) {
       await new Promise(requestAnimationFrame);
       const top = el.getBoundingClientRect().top;
       still = top === lastTop ? still + 1 : 0;
@@ -66,12 +67,6 @@ function measure(control: Handle, overlay: Handle, stillFrames = 8) {
       box.right <= visible.right + TOLERANCE &&
       box.bottom <= visible.bottom + TOLERANCE;
 
-    // Positive scrolls down, negative scrolls up.
-    const wheelBy =
-      box.bottom > visible.bottom + TOLERANCE
-        ? Math.ceil(box.bottom - visible.bottom)
-        : Math.floor(Math.min(0, box.top - visible.top));
-
     // Wheel over the control's own scroll container, or over the overlay when it has none.
     let scroller: Element = overlayEl;
     for (let n = el.parentElement; n && overlayEl.contains(n); n = n.parentElement) {
@@ -88,21 +83,33 @@ function measure(control: Handle, overlay: Handle, stillFrames = 8) {
       y: (Math.max(r.top, over.top) + Math.min(r.bottom, over.bottom)) / 2,
     };
 
+    // Positive scrolls down, negative scrolls up. Brings the control to the top of its scroll container,
+    // so the controls after it are often in view already and need no wheel of their own.
+    const wheelBy = Math.floor(box.top - Math.max(r.top, over.top));
+
     return { inside, top: box.top, wheelBy, pointer };
-  }, { overlayEl: overlay, stillFrames });
+  }, { overlayEl: overlay, stillFrames, from });
 }
 
 function describe(control: Handle) {
   return control.evaluate((el) => {
     const text = (node: Element | null | undefined) => node?.textContent?.trim() ?? "";
+    const value = (node: Element) => (node instanceof HTMLInputElement ? node.value : "");
+    // For an unnamed control: the nearest text or field value around it.
+    const beside = () => {
+      for (let n = el.parentElement; n; n = n.parentElement) {
+        const near = text(n) || Array.from(n.querySelectorAll("input"), value).find(Boolean);
+        if (near) return `unnamed, beside "${near}"`;
+      }
+      return "unnamed";
+    };
     const labels = "labels" in el ? Array.from((el as HTMLInputElement).labels ?? []) : [];
     const name =
       el.getAttribute("aria-label") ||
       labels.map(text).join(" ") ||
       text(el) ||
       el.getAttribute("placeholder") ||
-      (text(el.parentElement) && `unnamed, beside "${text(el.parentElement)}"`) ||
-      "unnamed";
+      beside();
     return `${el.getAttribute("role") ?? el.tagName.toLowerCase()}: ${name}`;
   });
 }
@@ -130,7 +137,7 @@ export async function findUnreachableControls(page: Page, overlay: Locator): Pro
     for (let wheels = 0, idle = 0; !position.inside && wheels < MAX_WHEELS && idle < MAX_IDLE_WHEELS; wheels++) {
       await page.mouse.move(position.pointer.x, position.pointer.y);
       await page.mouse.wheel(0, position.wheelBy);
-      const next = await measure(control, overlayHandle);
+      const next = await measure(control, overlayHandle, 8, position.top);
       idle = next.top === position.top ? idle + 1 : 0;
       position = next;
     }
@@ -150,9 +157,10 @@ export async function expectControlsReachable(page: Page, overlay: Locator) {
 export async function expectFullyVisible(overlay: Locator, controls: Locator[], when: string) {
   const overlayHandle = (await overlay.elementHandle())!;
   const cutOff: string[] = [];
-  for (const locator of controls) {
+  for (const [i, locator] of controls.entries()) {
     const control = (await locator.elementHandle())!;
-    if (!(await measure(control, overlayHandle)).inside) cutOff.push(await describe(control));
+    // The first wait covers them all: nothing scrolls in between.
+    if (!(await measure(control, overlayHandle, i === 0 ? 8 : 0)).inside) cutOff.push(await describe(control));
   }
   expect(cutOff, `controls not fully visible ${when}`).toEqual([]);
 }
