@@ -32,8 +32,13 @@ export interface Scenario extends OverlayEntry {
   open: (page: Page) => Promise<Locator>;
   /** Buttons that must stay on screen while the fields around `field` scroll. */
   pinned?: { field: string; buttons: string[] };
-  /** Switches the open overlay to a second state with other fields, which is then checked too. */
-  then?: { state: string; show: (page: Page, overlay: Locator) => Promise<void> };
+  /** Switches the open overlay to other states, in order. Each shows other controls and is checked too. */
+  then?: State[];
+}
+
+interface State {
+  state: string;
+  show: (page: Page, overlay: Locator) => Promise<void>;
 }
 
 export interface Picker extends OverlayEntry {
@@ -50,6 +55,8 @@ const ALL_SIZES = [...PHONES, ...DESKTOP];
 
 // Seeded by the spec.
 export const SUBCATEGORIES = Array.from({ length: 12 }, (_, i) => `Subcategory ${i + 1}`);
+
+export const TAG = "Scroll tag";
 
 // The day the spec's transactions are on. Read once, so a run that passes midnight keeps one day.
 const now = new Date();
@@ -135,14 +142,68 @@ async function editExpenseFromList(page: Page) {
 }
 
 // Only a credit card has these fields, and they take the place of the date.
-const installment = {
+const installment: State = {
   state: "installment",
-  show: async (page: Page, overlay: Locator) => {
+  show: async (page, overlay) => {
     await overlay.getByLabel("Account", { exact: true }).click();
     await page.getByRole("option", { name: "Scroll card", exact: true }).click();
     await overlay.getByRole("switch", { name: "Installment" }).click();
     await overlay.getByLabel("Installment duration (months)").waitFor();
     await overlay.getByLabel("Installment start date").waitFor();
+  },
+};
+
+// A chosen tag adds a button that removes it.
+const tag: State = {
+  state: "tag",
+  show: async (page, overlay) => {
+    const input = overlay.getByPlaceholder("Add tags...");
+    await input.fill(TAG);
+    // Before the tags have loaded, Enter would create a second one.
+    await page.getByRole("option", { name: new RegExp(`^${TAG}`) }).waitFor();
+    await input.press("Enter");
+    await button(overlay, `Remove ${TAG}`).waitFor();
+    // The tag list covers the form until its closing animation ends.
+    await page.locator('[data-slot="popover-content"]').waitFor({ state: "detached" });
+  },
+};
+
+// One check covers both: the second state keeps the tag.
+const withTag = ({ state, show }: State): State => ({
+  state: `tag and ${state}`,
+  show: async (page, overlay) => {
+    await tag.show(page, overlay);
+    await show(page, overlay);
+  },
+});
+
+const fee: State = {
+  state: "fee",
+  show: async (_page, overlay) => {
+    // Not a click: leaving the empty name field shows its error, which moves the checkbox from under the pointer.
+    await overlay.getByRole("checkbox", { name: "This transfer has a fee" }).press("Space");
+    await overlay.getByLabel("Fee Amount").waitFor();
+  },
+};
+
+// The rule form starts as monthly. Each frequency has its own schedule fields.
+const repeats = (frequency: string, lastField: string): State => ({
+  state: frequency.toLowerCase(),
+  show: async (page, overlay) => {
+    await overlay.getByLabel("Repeats").click();
+    await page.getByRole("option", { name: frequency, exact: true }).click();
+    await overlay.getByLabel(lastField, { exact: true }).waitFor();
+  },
+});
+const otherSchedules = [repeats("Weekly", "Day of week"), repeats("Yearly", "Day")];
+
+// Renaming replaces the name in the row with a field and two buttons.
+const renameSubcategory: State = {
+  state: "renaming a subcategory",
+  show: async (_page, overlay) => {
+    const name = SUBCATEGORIES[SUBCATEGORIES.length - 1];
+    await overlay.getByText(name, { exact: true }).click();
+    await overlay.locator(`input[value="${name}"]`).waitFor();
   },
 };
 
@@ -233,19 +294,19 @@ async function openExistingIncomeType(page: Page) {
   return opened(page, "Delete income type");
 }
 
-async function openPhoneFilters(page: Page) {
-  await page.goto("/expenses");
+const openPhoneFilters = (path: string) => async (page: Page) => {
+  await page.goto(path);
   await button(page, "Filters").click();
   return opened(page, "Apply");
-}
+};
 
-async function openDesktopFilters(page: Page) {
+const openDesktopFilters = (table: string) => async (page: Page) => {
   await page.goto("/transactions");
   // The page has one Filters button per table.
-  const expenses = page.locator("section", { has: page.getByRole("heading", { name: "Expenses", exact: true }) });
-  await button(expenses, "Filters").click();
+  const section = page.locator("section", { has: page.getByRole("heading", { name: table, exact: true }) });
+  await button(section, "Filters").click();
   return opened(page, "Apply");
-}
+};
 
 async function openBulkAction(page: Page, action: string) {
   await page.goto("/expenses");
@@ -342,6 +403,7 @@ export const SCENARIOS: Scenario[] = [
     sizes: PHONES,
     open: openExistingBudget,
     pinned: { field: "Budget name", buttons: ["Update budget", "Cancel", "Delete budget"] },
+    then: [renameSubcategory],
   },
   { ...drawer(`${FORMS}/CreateIncomeTypeDrawer.tsx`), state: "new", sizes: PHONES, open: newIncomeType },
   { ...drawer(`${FORMS}/EditIncomeTypeDrawer.tsx`), state: "edit", sizes: PHONES, open: openExistingIncomeType },
@@ -356,7 +418,7 @@ export const SCENARIOS: Scenario[] = [
     state: "duplicate",
     sizes: PHONES,
     open: duplicateExpense,
-    then: installment,
+    then: [withTag(installment)],
   },
   {
     ...drawer(`${FORMS}/CreateIncomeTransactionDrawer.tsx`),
@@ -369,32 +431,42 @@ export const SCENARIOS: Scenario[] = [
     state: "duplicate",
     sizes: PHONES,
     open: duplicateIncome,
+    then: [tag],
   },
   {
     ...drawer(`${FORMS}/CreateTransferDrawer.tsx`),
     state: "new",
     sizes: PHONES,
     open: fromFloatingButton("bg-secondary-500"),
+    then: [fee],
   },
-  { ...drawer(`${FORMS}/CreateTransferDrawer.tsx`), state: "duplicate", sizes: PHONES, open: duplicateTransfer },
+  {
+    ...drawer(`${FORMS}/CreateTransferDrawer.tsx`),
+    state: "duplicate",
+    sizes: PHONES,
+    open: duplicateTransfer,
+    then: [withTag(fee)],
+  },
   {
     ...drawer(`${FORMS}/EditExpenseDrawer.tsx`),
     state: "edit",
     sizes: PHONES,
     open: editExpenseFromList,
-    then: installment,
+    then: [withTag(installment)],
   },
   {
     ...drawer(`${FORMS}/EditIncomeDrawer.tsx`),
     state: "edit",
     sizes: PHONES,
     open: editFromList("/income", "Scroll income", "Delete income"),
+    then: [tag],
   },
   {
     ...drawer(`${FORMS}/EditTransferDrawer.tsx`),
     state: "edit",
     sizes: PHONES,
     open: editFromList("/transfers", "Scroll transfer", "Delete transfer"),
+    then: [withTag(fee)],
   },
   {
     ...drawer("src/components/installments/EditInstallmentDrawer.tsx"),
@@ -407,12 +479,14 @@ export const SCENARIOS: Scenario[] = [
     state: "new",
     sizes: PHONES,
     open: openNewRule,
+    then: otherSchedules,
   },
   {
     ...drawer("src/components/recurring/RecurringExpenseDrawer.tsx"),
     state: "edit",
     sizes: PHONES,
     open: openExistingRule,
+    then: otherSchedules,
   },
   { ...drawer("src/components/pay-division/PayPlanDrawer.tsx"), state: "new", sizes: PHONES, open: openNewPlan },
   {
@@ -423,7 +497,8 @@ export const SCENARIOS: Scenario[] = [
   },
   { ...drawer(BULK_ACTIONS), state: "date", sizes: PHONES, open: openBulkDate },
   { ...drawer(BULK_ACTIONS), state: "category", sizes: PHONES, open: openBulkCategory },
-  { ...drawer(FILTERS), state: "filters", sizes: PHONES, open: openPhoneFilters },
+  { ...drawer(FILTERS), state: "expense filters", sizes: PHONES, open: openPhoneFilters("/expenses") },
+  { ...drawer(FILTERS), state: "transfer filters", sizes: PHONES, open: openPhoneFilters("/transfers") },
   { ...drawer(CHANGE_CATEGORY), state: "change category", sizes: PHONES, open: changeCategory },
 
   // The edit drawers Calendar opens on desktop.
@@ -432,19 +507,21 @@ export const SCENARIOS: Scenario[] = [
     state: "edit from Calendar",
     sizes: DESKTOP,
     open: editExpenseFromCalendar,
-    then: installment,
+    then: [withTag(installment)],
   },
   {
     ...drawer(`${FORMS}/EditIncomeDrawer.tsx`),
     state: "edit from Calendar",
     sizes: DESKTOP,
     open: editFromCalendar("Scroll income", "Delete income"),
+    then: [tag],
   },
   {
     ...drawer(`${FORMS}/EditTransferDrawer.tsx`),
     state: "edit from Calendar",
     sizes: DESKTOP,
     open: editFromCalendar("Scroll transfer", "Delete transfer"),
+    then: [withTag(fee)],
   },
 
   // Side panels on desktop.
@@ -453,7 +530,13 @@ export const SCENARIOS: Scenario[] = [
   { ...sheet(`${FORMS}/CreateCardSheet.tsx`), state: "new", sizes: DESKTOP, open: newCard },
   { ...sheet(`${FORMS}/EditCardSheet.tsx`), state: "edit", sizes: DESKTOP, open: editCard },
   { ...sheet(`${FORMS}/CreateExpenseTypeSheet.tsx`), state: "new", sizes: DESKTOP, open: openNewBudget },
-  { ...sheet(`${FORMS}/EditExpenseTypeSheet.tsx`), state: "edit", sizes: DESKTOP, open: openExistingBudget },
+  {
+    ...sheet(`${FORMS}/EditExpenseTypeSheet.tsx`),
+    state: "edit",
+    sizes: DESKTOP,
+    open: openExistingBudget,
+    then: [renameSubcategory],
+  },
   { ...sheet(`${FORMS}/CreateIncomeTypeSheet.tsx`), state: "new", sizes: DESKTOP, open: newIncomeType },
   { ...sheet(`${FORMS}/EditIncomeTypeSheet.tsx`), state: "edit", sizes: DESKTOP, open: openExistingIncomeType },
   {
@@ -467,7 +550,7 @@ export const SCENARIOS: Scenario[] = [
     state: "duplicate",
     sizes: DESKTOP,
     open: duplicateExpense,
-    then: installment,
+    then: [withTag(installment)],
   },
   {
     ...sheet(`${FORMS}/CreateIncomeTransactionSheet.tsx`),
@@ -480,14 +563,22 @@ export const SCENARIOS: Scenario[] = [
     state: "duplicate",
     sizes: DESKTOP,
     open: duplicateIncome,
+    then: [tag],
   },
   {
     ...sheet(`${FORMS}/CreateTransferSheet.tsx`),
     state: "new",
     sizes: DESKTOP,
     open: fromPageButton("/dashboard", "Add transfer"),
+    then: [fee],
   },
-  { ...sheet(`${FORMS}/CreateTransferSheet.tsx`), state: "duplicate", sizes: DESKTOP, open: duplicateTransfer },
+  {
+    ...sheet(`${FORMS}/CreateTransferSheet.tsx`),
+    state: "duplicate",
+    sizes: DESKTOP,
+    open: duplicateTransfer,
+    then: [fee],
+  },
   {
     ...sheet("src/components/installments/EditInstallmentSheet.tsx"),
     state: "edit",
@@ -499,12 +590,14 @@ export const SCENARIOS: Scenario[] = [
     state: "new",
     sizes: DESKTOP,
     open: openNewRule,
+    then: otherSchedules,
   },
   {
     ...sheet("src/components/recurring/RecurringExpenseSheet.tsx"),
     state: "edit",
     sizes: DESKTOP,
     open: openExistingRule,
+    then: otherSchedules,
   },
   { ...sheet("src/components/pay-division/PayPlanSheet.tsx"), state: "new", sizes: DESKTOP, open: openNewPlan },
   {
@@ -528,9 +621,18 @@ export const SCENARIOS: Scenario[] = [
     file: FILTERS,
     element: "PopoverContent",
     position: 1,
-    state: "filters",
+    state: "expense filters",
     sizes: DESKTOP,
-    open: openDesktopFilters,
+    open: openDesktopFilters("Expenses"),
+    pinned: { field: "Minimum amount", buttons: ["Reset", "Apply"] },
+  },
+  {
+    file: FILTERS,
+    element: "PopoverContent",
+    position: 1,
+    state: "transfer filters",
+    sizes: DESKTOP,
+    open: openDesktopFilters("Transfers"),
     pinned: { field: "Minimum amount", buttons: ["Reset", "Apply"] },
   },
   { ...dialog(CHANGE_CATEGORY), state: "change category", sizes: DESKTOP, open: changeCategory },

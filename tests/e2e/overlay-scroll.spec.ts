@@ -6,7 +6,7 @@ import {
   findUnreachableControls,
   settle,
 } from "./helpers/overlay-scroll";
-import { openNewRule, SCENARIOS, SEED_DAY, SUBCATEGORIES, type OverlayElement } from "./overlay-scroll.scenarios";
+import { openNewRule, SCENARIOS, SEED_DAY, SUBCATEGORIES, TAG, type OverlayElement } from "./overlay-scroll.scenarios";
 
 // MM-052: on a phone, the recurring, pay plan and budget drawers cut off fields and buttons
 // and could not scroll to them. MM-053: on a short desktop window, five side panels and the
@@ -113,6 +113,7 @@ test.describe("Every control in an overlay can be reached by scrolling", () => {
     });
     // Stored as midnight UTC of the local day. The Calendar scenarios set the browser to the same day.
     const today = new Date(Date.UTC(SEED_DAY.getFullYear(), SEED_DAY.getMonth(), SEED_DAY.getDate()));
+    await prisma.tag.create({ data: { userId: USER_ID, name: TAG, color: "#3b82f6" } });
     const subcategory = await prisma.expenseSubcategory.findFirstOrThrow({ where: { name: SUBCATEGORIES[0] } });
     await prisma.expenseTransaction.create({
       data: {
@@ -207,10 +208,10 @@ test.describe("Every control in an overlay can be reached by scrolling", () => {
     await prisma.$disconnect();
   });
 
-  for (const { file, element, position, state, sizes, open, pinned, then } of SCENARIOS) {
+  for (const { file, element, position, state, sizes, open, pinned, then = [] } of SCENARIOS) {
     for (const viewport of sizes) {
       const overlayName = `${file.split("/").pop()} ${element} ${position}`;
-      const states = then ? `${state} and ${then.state}` : state;
+      const states = [state, ...then.map((next) => next.state)].join(" and ");
       test(`${overlayName}, ${states}, at ${viewport.width}x${viewport.height}`, async ({ page }) => {
         await page.setViewportSize(viewport);
         const overlay = await open(page);
@@ -222,8 +223,8 @@ test.describe("Every control in an overlay can be reached by scrolling", () => {
         );
         if (pinned) await expectFooterStaysVisible(page, overlay, overlay.getByLabel(pinned.field), pinned.buttons);
         await expectControlsReachable(page, overlay);
-        if (then) {
-          await then.show(page, overlay);
+        for (const next of then) {
+          await next.show(page, overlay);
           await expectControlsReachable(page, overlay);
         }
         // Last, so a drawer with the wrong display still reports the controls it cuts off.
