@@ -19,6 +19,7 @@ npm run build && npm run test:e2e:prod  # same E2E suite against next start
 
 - **Never install `@vitejs/plugin-react`** - its vite@7 brings a second postcss that breaks Tailwind in the dev server. JSX comes from `esbuild: { jsx: 'automatic' }` in `vitest.config.mts`; fix that config if tests say "React is not defined".
 - Many `*.test.tsx` assert on markup - keep the suite green when changing a surface.
+- A new drawer, sheet, dialog or popover needs a scenario in `tests/e2e/overlay-scroll.scenarios.ts` (or, for a picker only, an entry with a reason in its picker list), or the unit suite fails.
 
 ## Invariants
 
