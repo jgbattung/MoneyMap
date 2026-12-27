@@ -207,10 +207,11 @@ test.describe("Every control in an overlay can be reached by scrolling", () => {
     await prisma.$disconnect();
   });
 
-  for (const { file, element, position, state, sizes, open, pinned } of SCENARIOS) {
+  for (const { file, element, position, state, sizes, open, pinned, then } of SCENARIOS) {
     for (const viewport of sizes) {
       const overlayName = `${file.split("/").pop()} ${element} ${position}`;
-      test(`${overlayName}, ${state}, at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      const states = then ? `${state} and ${then.state}` : state;
+      test(`${overlayName}, ${states}, at ${viewport.width}x${viewport.height}`, async ({ page }) => {
         await page.setViewportSize(viewport);
         const overlay = await open(page);
         await settle(overlay);
@@ -221,6 +222,10 @@ test.describe("Every control in an overlay can be reached by scrolling", () => {
         );
         if (pinned) await expectFooterStaysVisible(page, overlay, overlay.getByLabel(pinned.field), pinned.buttons);
         await expectControlsReachable(page, overlay);
+        if (then) {
+          await then.show(page, overlay);
+          await expectControlsReachable(page, overlay);
+        }
         // Last, so a drawer with the wrong display still reports the controls it cuts off.
         if (element === "DrawerContent") {
           await expect(overlay, "a drawer must stay a flex column to bound its body").toHaveCSS("display", "flex");

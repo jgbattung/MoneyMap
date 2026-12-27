@@ -32,6 +32,8 @@ export interface Scenario extends OverlayEntry {
   open: (page: Page) => Promise<Locator>;
   /** Buttons that must stay on screen while the fields around `field` scroll. */
   pinned?: { field: string; buttons: string[] };
+  /** Switches the open overlay to a second state with other fields, which is then checked too. */
+  then?: { state: string; show: (page: Page, overlay: Locator) => Promise<void> };
 }
 
 export interface Picker extends OverlayEntry {
@@ -131,6 +133,18 @@ async function editExpenseFromList(page: Page) {
   await listItem(page, "Scroll expense").getByText("Scroll expense").click();
   return openedWithSubcategory(page, "Delete expense");
 }
+
+// Only a credit card has these fields, and they take the place of the date.
+const installment = {
+  state: "installment",
+  show: async (page: Page, overlay: Locator) => {
+    await overlay.getByLabel("Account", { exact: true }).click();
+    await page.getByRole("option", { name: "Scroll card", exact: true }).click();
+    await overlay.getByRole("switch", { name: "Installment" }).click();
+    await overlay.getByLabel("Installment duration (months)").waitFor();
+    await overlay.getByLabel("Installment start date").waitFor();
+  },
+};
 
 const editFromList = (path: string, name: string, lastButton: string) => async (page: Page) => {
   await page.goto(path);
@@ -342,6 +356,7 @@ export const SCENARIOS: Scenario[] = [
     state: "duplicate",
     sizes: PHONES,
     open: duplicateExpense,
+    then: installment,
   },
   {
     ...drawer(`${FORMS}/CreateIncomeTransactionDrawer.tsx`),
@@ -362,7 +377,13 @@ export const SCENARIOS: Scenario[] = [
     open: fromFloatingButton("bg-secondary-500"),
   },
   { ...drawer(`${FORMS}/CreateTransferDrawer.tsx`), state: "duplicate", sizes: PHONES, open: duplicateTransfer },
-  { ...drawer(`${FORMS}/EditExpenseDrawer.tsx`), state: "edit", sizes: PHONES, open: editExpenseFromList },
+  {
+    ...drawer(`${FORMS}/EditExpenseDrawer.tsx`),
+    state: "edit",
+    sizes: PHONES,
+    open: editExpenseFromList,
+    then: installment,
+  },
   {
     ...drawer(`${FORMS}/EditIncomeDrawer.tsx`),
     state: "edit",
@@ -411,6 +432,7 @@ export const SCENARIOS: Scenario[] = [
     state: "edit from Calendar",
     sizes: DESKTOP,
     open: editExpenseFromCalendar,
+    then: installment,
   },
   {
     ...drawer(`${FORMS}/EditIncomeDrawer.tsx`),
@@ -445,6 +467,7 @@ export const SCENARIOS: Scenario[] = [
     state: "duplicate",
     sizes: DESKTOP,
     open: duplicateExpense,
+    then: installment,
   },
   {
     ...sheet(`${FORMS}/CreateIncomeTransactionSheet.tsx`),
