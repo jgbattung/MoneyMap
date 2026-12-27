@@ -120,7 +120,7 @@ const Expenses = () => {
       <CreateExpenseTransactionDrawer
         open={createExpenseDrawerOpen}
         onOpenChange={setCreateExpenseDrawerOpen}
-        className="block md:hidden"
+        className="md:hidden"
       />
 
       {rowActions.dialogs}

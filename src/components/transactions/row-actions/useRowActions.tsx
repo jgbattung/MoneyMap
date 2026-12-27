@@ -29,7 +29,7 @@ interface Target<R> {
 
 const FORM_CLASS: Record<Variant, string> = {
   desktop: "hidden md:block",
-  mobile: "block md:hidden",
+  mobile: "md:hidden",
 };
 
 const DELETE_TITLE: Record<Kind, string> = {

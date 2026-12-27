@@ -106,7 +106,7 @@ const Accounts = () => {
       <CreateAccountDrawer
         open={createAccountDrawerOpen}
         onOpenChange={setCreateAccountDrawerOpen}
-        className="block md:hidden"
+        className="md:hidden"
       />
 
       <EditAccountSheet
@@ -119,7 +119,7 @@ const Accounts = () => {
       <EditAccountDrawer
         open={editAccountDrawerOpen}
         onOpenChange={setEditAccountDrawerOpen}
-        className='block md:hidden'
+        className='md:hidden'
         accountId={selectedAccountId}
       />
 

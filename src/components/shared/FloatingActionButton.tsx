@@ -122,19 +122,19 @@ const FloatingActionButton = () => {
       <CreateIncomeTransactionDrawer
         open={createIncomeTransactionDrawerOpen}
         onOpenChange={setCreateIncomeTransactionDrawerOpen}
-        className="block md:hidden"
+        className="md:hidden"
       />
 
       <CreateTransferDrawer
         open={createTransferDrawerOpen}
         onOpenChange={setCreateTransferDrawerOpen}
-        className="block md:hidden"
+        className="md:hidden"
       />
 
       <CreateExpenseTransactionDrawer
         open={createExpenseDrawerOpen}
         onOpenChange={setCreateExpenseDrawerOpen}
-        className='block md:hidden'
+        className='md:hidden'
       />
     </>
   )

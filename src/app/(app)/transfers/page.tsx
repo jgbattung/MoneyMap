@@ -203,7 +203,8 @@ const Transactions = () => {
       <EditTransferDrawer
         open={editTransferDrawerOpen}
         onOpenChange={setEditTransferDrawerOpen}
-        className='block md:hidden'
+        // Keeps the load-error buttons under the message here; Calendar shows them at the bottom.
+        className='md:hidden *:data-[slot=drawer-footer]:mt-0'
         transferId={selectedTransferId}
       />
     </div>
