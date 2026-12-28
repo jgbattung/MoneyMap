@@ -58,6 +58,9 @@ export const SUBCATEGORIES = Array.from({ length: 12 }, (_, i) => `Subcategory $
 
 export const TAG = "Scroll tag";
 
+// Ordinary names, too long for the two account fields that share a row on a phone.
+export const LONG_ACCOUNTS = ["UnionBank Savings Account", "Security Bank Savings Account"];
+
 // The day the spec's transactions are on. Read once, so a run that passes midnight keeps one day.
 const now = new Date();
 export const SEED_DAY = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
@@ -122,6 +125,18 @@ const duplicate = (path: string, name: string) => async (page: Page) => {
   await chooseRowAction(page, path, name, "Duplicate");
   return opened(page, "Cancel");
 };
+
+// A select's text does not wrap. It once made the whole form wider than the screen.
+async function transferBetweenLongNames(page: Page) {
+  const overlay = await fromFloatingButton("bg-secondary-500")(page);
+  for (const [i, field] of ["From Account", "To Account"].entries()) {
+    const select = overlay.getByLabel(field, { exact: true });
+    await select.click();
+    await page.getByRole("option", { name: LONG_ACCOUNTS[i], exact: true }).click();
+    await select.getByText(LONG_ACCOUNTS[i], { exact: true }).waitFor();
+  }
+  return overlay;
+}
 
 async function changeCategory(page: Page) {
   await chooseRowAction(page, "/expenses", "Scroll expense", "Change category");
@@ -439,6 +454,12 @@ export const SCENARIOS: Scenario[] = [
     sizes: PHONES,
     open: fromFloatingButton("bg-secondary-500"),
     then: [fee],
+  },
+  {
+    ...drawer(`${FORMS}/CreateTransferDrawer.tsx`),
+    state: "long account names",
+    sizes: [PHONES[0]],
+    open: transferBetweenLongNames,
   },
   {
     ...drawer(`${FORMS}/CreateTransferDrawer.tsx`),

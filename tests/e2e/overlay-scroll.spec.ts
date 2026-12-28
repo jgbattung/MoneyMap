@@ -6,7 +6,15 @@ import {
   findUnreachableControls,
   settle,
 } from "./helpers/overlay-scroll";
-import { openNewRule, SCENARIOS, SEED_DAY, SUBCATEGORIES, TAG, type OverlayElement } from "./overlay-scroll.scenarios";
+import {
+  LONG_ACCOUNTS,
+  openNewRule,
+  SCENARIOS,
+  SEED_DAY,
+  SUBCATEGORIES,
+  TAG,
+  type OverlayElement,
+} from "./overlay-scroll.scenarios";
 
 // MM-052: on a phone, the recurring, pay plan and budget drawers cut off fields and buttons
 // and could not scroll to them. MM-053: on a short desktop window, five side panels and the
@@ -95,6 +103,15 @@ test.describe("Every control in an overlay can be reached by scrolling", () => {
         initialBalance: "0",
         currentBalance: "0",
       },
+    });
+    await prisma.financialAccount.createMany({
+      data: LONG_ACCOUNTS.map((name) => ({
+        userId: USER_ID,
+        name,
+        accountType: "SAVINGS" as const,
+        initialBalance: "0",
+        currentBalance: "0",
+      })),
     });
     await prisma.expenseTransaction.create({
       data: {
