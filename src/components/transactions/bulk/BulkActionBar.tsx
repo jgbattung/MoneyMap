@@ -93,7 +93,7 @@ export function BulkActionBar({
                 {label}
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-80">
+            <PopoverContent align="start" className="max-h-(--radix-popover-content-available-height) w-80 overflow-y-auto">
               {openAction === key && panel(key)}
             </PopoverContent>
           </Popover>

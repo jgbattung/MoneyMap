@@ -178,7 +178,7 @@ const Cards = () => {
       <CreateCardDrawer
         open={createCardsDrawerOpen}
         onOpenChange={setCreateCardsDrawerOpen}
-        className='block md:hidden'
+        className='md:hidden'
       />
 
       <EditCardSheet
@@ -191,7 +191,7 @@ const Cards = () => {
       <EditCardDrawer
         open={editCardDrawerOpen}
         onOpenChange={setEditCardDrawerOpen}
-        className='block md:hidden'
+        className='md:hidden'
         cardId={selectedCardId}
       />
 

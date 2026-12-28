@@ -360,7 +360,7 @@ export function CalendarView() {
       {/* Edit drawers — same components TransactionsMobileView wires (lines ~500-518), reused as-is.
           Unlike that page, CalendarView has no separate desktop table with inline editing, so these
           are the calendar's only edit surface regardless of viewport; EditTransferDrawer's className
-          is intentionally left unrestricted here (TransactionsMobileView passes "block md:hidden"
+          is intentionally left unrestricted here (TransactionsMobileView passes "md:hidden"
           because desktop there uses a different, inline-editable table). */}
       <EditExpenseDrawer
         open={editExpenseOpen}

@@ -376,9 +376,9 @@ and wipes it on every run, which is exactly why the demo lives in its own databa
 
 **Unit and component tests.** 117 test files under Vitest with happy-dom and Testing Library. Many are component tests that assert on rendered markup, so changing a visible surface means updating its test, on purpose. JSX is transformed by esbuild via `esbuild: { jsx: 'automatic' }` in `vitest.config.mts` rather than `@vitejs/plugin-react`, because that plugin pulls in a second PostCSS version that breaks Tailwind in the dev server.
 
-**End-to-end tests.** Playwright specs cover accounts, budgets, installments, and transactions, running against an isolated local Postgres on port 5433 with migrations applied automatically by the setup step. No mocked network layer, no shared database with development.
+**End-to-end tests.** Playwright specs cover accounts, budgets, installments, and transactions, running against an isolated local Postgres on port 5433 with migrations applied automatically by the setup step. No mocked network layer, no shared database with development. One spec opens every drawer, sheet, dialog and form popover at phone or short desktop size and fails when a control cannot be reached by scrolling, and a unit test fails when a new one is not covered.
 
-**CI.** Every pull request into `main` runs lint, the full unit suite, and a production build on GitHub Actions. `main` is protected and takes changes only through pull requests.
+**CI.** Every pull request into `main` runs lint, the full unit suite, and a production build on GitHub Actions. `main` is protected and takes changes only through pull requests. A second workflow runs the Playwright suite against a production build on every pull request into `main`.
 
 ## Scheduled jobs
 

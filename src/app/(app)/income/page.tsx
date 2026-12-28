@@ -165,7 +165,7 @@ const Income = () => {
       <CreateIncomeTypeDrawer
         open={createIncomeTypeDrawerOpen}
         onOpenChange={setCreateIncomeTypeDrawerOpen}
-        className='block md:hidden'
+        className='md:hidden'
       />
       
       <EditIncomeTypeSheet
@@ -178,7 +178,7 @@ const Income = () => {
       <EditIncomeTypeDrawer
         open={editIncomeTypeDrawerOpen}
         onOpenChange={setEditIncomeTypeDrawerOpen}
-        className='block md:hidden'
+        className='md:hidden'
         incomeTypeId={selectedIncomeTypeId}
       />
 
@@ -361,7 +361,8 @@ const Income = () => {
       <EditIncomeDrawer
         open={editIncomeTransactionDrawerOpen}
         onOpenChange={setEditIncomeTransactionDrawerOpen}
-        className='block md:hidden'
+        // Keeps the load-error buttons under the message here; Calendar shows them at the bottom.
+        className='md:hidden *:data-[slot=drawer-footer]:mt-0'
         incomeTransactionId={selectedIncomeTransactionId}
       />
     </div>

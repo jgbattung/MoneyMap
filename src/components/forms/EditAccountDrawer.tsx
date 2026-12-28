@@ -154,7 +154,7 @@ const EditAccountDrawer = ({ open, onOpenChange, className, accountId }: EditAcc
                 </DrawerDescription>
               </DrawerHeader>
               
-              <DrawerFooter>
+              <DrawerFooter className="mt-0">
                 <Button
                   onClick={() => window.location.reload()}
                   className="w-full"

@@ -108,7 +108,7 @@ const EditIncomeTypeDrawer = ({ open, onOpenChange, className, incomeTypeId }: E
                 </DrawerDescription>
               </DrawerHeader>
               
-              <DrawerFooter>
+              <DrawerFooter className="mt-0">
                 <Button
                   onClick={() => window.location.reload()}
                   className="w-full"
