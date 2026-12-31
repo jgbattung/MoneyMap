@@ -28,15 +28,18 @@ vi.mock('@/components/shared/EmptyState', () => ({
   EmptyState: ({
     title,
     description,
+    action,
   }: {
     title: string;
     description: string;
+    action?: { label: string; href?: string };
   }) =>
     React.createElement(
       'div',
       { 'data-testid': 'empty-state' },
       React.createElement('p', null, title),
-      React.createElement('p', null, description)
+      React.createElement('p', null, description),
+      action && React.createElement('a', { href: action.href }, action.label)
     ),
 }));
 
@@ -109,6 +112,7 @@ function makeExpenseResult(overrides = {}) {
     breakdown: mockExpenseBreakdown,
     isLoading: false,
     error: null,
+    refetch: vi.fn(),
     ...overrides,
   };
 }
@@ -118,6 +122,7 @@ function makeIncomeResult(overrides = {}) {
     breakdown: mockIncomeBreakdown,
     isLoading: false,
     error: null,
+    refetch: vi.fn(),
     ...overrides,
   };
 }
@@ -178,7 +183,7 @@ describe('CategoryBreakdownChart', () => {
         { wrapper: createWrapper() }
       );
 
-      expect(screen.getByText('Failed to load expense breakdown')).toBeTruthy();
+      expect(screen.getByText("Couldn't load your expenses")).toBeTruthy();
     });
 
     it('renders the income error message when error is present', () => {
@@ -191,20 +196,22 @@ describe('CategoryBreakdownChart', () => {
         { wrapper: createWrapper() }
       );
 
-      expect(screen.getByText('Failed to load income breakdown')).toBeTruthy();
+      expect(screen.getByText("Couldn't load your income")).toBeTruthy();
     });
 
-    it('renders the actual error detail text', () => {
-      vi.mocked(useExpenseBreakdown).mockReturnValue(
-        makeExpenseResult({ error: 'Connection refused', breakdown: null })
-      );
+    it.each(['expense', 'income'] as const)('retries the %s request from Try again', (type) => {
+      const refetch = vi.fn();
+      const failed = { error: 'Network error', breakdown: null, refetch };
+      if (type === 'expense') vi.mocked(useExpenseBreakdown).mockReturnValue(makeExpenseResult(failed));
+      else vi.mocked(useIncomeBreakdown).mockReturnValue(makeIncomeResult(failed));
 
       render(
-        React.createElement(CategoryBreakdownChart, { type: 'expense', month: 3, year: 2024 }),
+        React.createElement(CategoryBreakdownChart, { type, month: 3, year: 2024 }),
         { wrapper: createWrapper() }
       );
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-      expect(screen.getByText('Connection refused')).toBeTruthy();
+      expect(refetch).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -221,7 +228,8 @@ describe('CategoryBreakdownChart', () => {
       );
 
       expect(screen.getByTestId('empty-state')).toBeTruthy();
-      expect(screen.getByText('No expenses this month')).toBeTruthy();
+      expect(screen.getByText('No expenses in March 2024')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Go to Expenses' }).getAttribute('href')).toBe('/expenses');
     });
 
     it('renders EmptyState with correct title for empty income data', () => {
@@ -235,7 +243,8 @@ describe('CategoryBreakdownChart', () => {
       );
 
       expect(screen.getByTestId('empty-state')).toBeTruthy();
-      expect(screen.getByText('No income this month')).toBeTruthy();
+      expect(screen.getByText('No income in March 2024')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Go to Income' }).getAttribute('href')).toBe('/income');
     });
 
     it('renders EmptyState with correct description for empty expense data', () => {
@@ -248,7 +257,7 @@ describe('CategoryBreakdownChart', () => {
         { wrapper: createWrapper() }
       );
 
-      expect(screen.getByText('Expenses will appear here once recorded.')).toBeTruthy();
+      expect(screen.getByText('Your spending by category will show up here.')).toBeTruthy();
     });
 
     it('renders EmptyState with correct description for empty income data', () => {
@@ -261,7 +270,7 @@ describe('CategoryBreakdownChart', () => {
         { wrapper: createWrapper() }
       );
 
-      expect(screen.getByText('Income will appear here once recorded.')).toBeTruthy();
+      expect(screen.getByText('Your income by category will show up here.')).toBeTruthy();
     });
 
     it('renders EmptyState when breakdown is null', () => {

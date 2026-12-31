@@ -20,10 +20,11 @@ interface UseIncomeBreakdownReturn {
   breakdown: IncomeBreakdownData | null;
   isLoading: boolean;
   error: string | null;
+  refetch: () => void;
 }
 
 export const useIncomeBreakdown = (month: number, year: number): UseIncomeBreakdownReturn => {
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['incomeBreakdown', month, year],
     queryFn: async () => {
       const response = await fetch(`/api/reports/income-breakdown?month=${month}&year=${year}`);
@@ -44,5 +45,6 @@ export const useIncomeBreakdown = (month: number, year: number): UseIncomeBreakd
     breakdown: data || null,
     isLoading,
     error: error ? (error as Error).message : null,
+    refetch,
   };
 };

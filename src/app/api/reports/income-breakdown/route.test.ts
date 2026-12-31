@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 vi.mock('next/headers', () => ({
@@ -241,5 +241,42 @@ describe('GET /api/reports/income-breakdown', () => {
 
     expect(response.status).toBe(500);
     expect(data.error).toBe('Failed to fetch income breakdown');
+  });
+
+  describe('at the start of a month in the Philippines', () => {
+    beforeEach(() => {
+      // 00:30 on 1 January 2027 in the Philippines, still 31 December 2026 in UTC
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T16:30:00.000Z') });
+      vi.mocked(db.incomeType.findMany).mockResolvedValue([]);
+      vi.mocked(db.incomeTransaction.findFirst).mockResolvedValue(null);
+      vi.mocked(db.incomeTransaction.groupBy).mockResolvedValue([]);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('returns an empty breakdown for the new month', async () => {
+      const response = await GET(makeRequest({ month: '1', year: '2027' }));
+
+      expect(response.status).toBe(200);
+      expect((await response.json()).data).toEqual([]);
+      expect(db.incomeTransaction.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            date: {
+              gte: new Date('2027-01-01T00:00:00.000Z'),
+              lt: new Date('2027-02-01T00:00:00.000Z'),
+            },
+          }),
+        })
+      );
+    });
+
+    it('still rejects the month after it', async () => {
+      const response = await GET(makeRequest({ month: '2', year: '2027' }));
+
+      expect(response.status).toBe(400);
+    });
   });
 });
