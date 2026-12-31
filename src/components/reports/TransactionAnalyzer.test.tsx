@@ -1258,6 +1258,15 @@ describe('TransactionAnalyzer', () => {
 
   // -------------------------------------------------------------------------
   describe('date-range presets', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      // Not Jan 1: on that day From and To show the same date and the text match is ambiguous.
+      vi.setSystemTime(new Date('2026-11-15T12:00:00.000Z'));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('renders all four preset chips', () => {
       render(React.createElement(TransactionAnalyzer), { wrapper: createWrapper() });
       expect(screen.getByRole('button', { name: 'This month' })).toBeTruthy();
