@@ -20,10 +20,11 @@ interface UseExpenseBreakdownReturn {
   breakdown: ExpenseBreakdownData | null;
   isLoading: boolean;
   error: string | null;
+  refetch: () => void;
 }
 
 export const useExpenseBreakdown = (month: number, year: number): UseExpenseBreakdownReturn => {
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['expenseBreakdown', month, year],
     queryFn: async () => {
       const response = await fetch(`/api/reports/expense-breakdown?month=${month}&year=${year}`);
@@ -44,5 +45,6 @@ export const useExpenseBreakdown = (month: number, year: number): UseExpenseBrea
     breakdown: data || null,
     isLoading,
     error: error ? (error as Error).message : null,
+    refetch,
   };
 };

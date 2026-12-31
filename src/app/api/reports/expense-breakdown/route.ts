@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/lib/prisma";
+import { currentPhMonth, monthRange } from "@/lib/mcp/dates";
 
 export const dynamic = 'force-dynamic';
 
@@ -59,21 +60,18 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Reject future months
-    const now = new Date();
-    const currentMonth = now.getMonth() + 1; // getMonth() is 0-indexed
-    const currentYear = now.getFullYear();
+    // Reject future months, judged by the Philippine calendar. The server clock is
+    // UTC, which is still in the previous month until 08:00 PH on the 1st.
+    const requestedMonth = `${year}-${String(month).padStart(2, "0")}`;
 
-    if (year > currentYear || (year === currentYear && month > currentMonth)) {
+    if (requestedMonth > currentPhMonth()) {
       return NextResponse.json(
         { error: "Cannot retrieve expense breakdown for future months." },
         { status: 400 }
       );
     }
 
-    // Compute date range for the given month/year
-    const startOfMonth = new Date(year, month - 1, 1);
-    const endOfMonth = new Date(year, month, 0, 23, 59, 59, 999);
+    const dateRange = monthRange(requestedMonth);
 
     // Fetch all expense types for the user
     const expenseTypes = await db.expenseType.findMany({
@@ -113,10 +111,7 @@ export async function GET(req: NextRequest) {
       by: ['expenseTypeId'],
       where: {
         userId,
-        date: {
-          gte: startOfMonth,
-          lte: endOfMonth,
-        },
+        date: dateRange,
         isInstallment: false,
       },
       _sum: { amount: true },

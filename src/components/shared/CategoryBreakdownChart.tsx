@@ -13,7 +13,7 @@ import { useExpenseBreakdown } from '@/hooks/useExpenseBreakdown'
 import { useIncomeBreakdown } from '@/hooks/useIncomeBreakdown'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { getCategoryColorMap, getReadableTextColor } from '@/lib/chart-colors'
-import { PieChart as PieChartIcon, HandCoins } from 'lucide-react'
+import { AlertCircle, PieChart as PieChartIcon, HandCoins } from 'lucide-react'
 
 type BreakdownType = 'expense' | 'income'
 
@@ -26,10 +26,18 @@ interface CategoryBreakdownChartProps {
 // Config per type for labels and messaging
 const TYPE_CONFIG = {
   expense: {
-    errorMessage: 'Failed to load expense breakdown',
+    errorMessage: "Couldn't load your expenses",
+    emptyIcon: PieChartIcon,
+    emptyNoun: 'expenses',
+    emptyDescription: 'Your spending by category will show up here.',
+    emptyAction: { label: 'Go to Expenses', href: '/expenses' },
   },
   income: {
-    errorMessage: 'Failed to load income breakdown',
+    errorMessage: "Couldn't load your income",
+    emptyIcon: HandCoins,
+    emptyNoun: 'income',
+    emptyDescription: 'Your income by category will show up here.',
+    emptyAction: { label: 'Go to Income', href: '/income' },
   },
 } as const
 
@@ -49,7 +57,7 @@ const CategoryBreakdownChart = ({ type, month, year }: CategoryBreakdownChartPro
 
   // Select the appropriate data based on type
   const activeResult = type === 'expense' ? expenseResult : incomeResult
-  const { isLoading, error } = activeResult
+  const { isLoading, error, refetch } = activeResult
 
   // Normalize the breakdown data shape
   const breakdown = activeResult.breakdown
@@ -114,8 +122,16 @@ const CategoryBreakdownChart = ({ type, month, year }: CategoryBreakdownChartPro
     return (
       <div className='flex flex-col gap-4'>
         <div className='flex flex-col items-center justify-center py-12 text-center'>
-          <p className='text-error-600 font-semibold'>{config.errorMessage}</p>
-          <p className='text-muted-foreground text-sm mt-2'>{error}</p>
+          <AlertCircle className='h-8 w-8 text-text-error mb-2' aria-hidden='true' />
+          <p className='text-foreground font-medium text-sm'>{config.errorMessage}</p>
+          <p className='text-muted-foreground text-xs mt-1'>Something went wrong. Please try again.</p>
+          <button
+            type='button'
+            onClick={() => refetch()}
+            className='cursor-pointer text-sm font-medium text-primary hover:text-primary/80 transition-colors mt-3'
+          >
+            Try again
+          </button>
         </div>
       </div>
     )
@@ -123,20 +139,15 @@ const CategoryBreakdownChart = ({ type, month, year }: CategoryBreakdownChartPro
 
   // Empty state
   if (!breakdown || breakdown.data.length === 0) {
-    const emptyIcon = type === 'expense' ? PieChartIcon : HandCoins
-    const emptyTitle = type === 'expense' ? 'No expenses this month' : 'No income this month'
-    const emptyDescription = type === 'expense'
-      ? 'Expenses will appear here once recorded.'
-      : 'Income will appear here once recorded.'
+    const monthLabel = new Date(year, month - 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     return (
-      <div className='flex flex-col gap-4'>
-        <EmptyState
-          icon={emptyIcon}
-          title={emptyTitle}
-          description={emptyDescription}
-          variant="table"
-        />
-      </div>
+      <EmptyState
+        icon={config.emptyIcon}
+        title={`No ${config.emptyNoun} in ${monthLabel}`}
+        description={config.emptyDescription}
+        action={config.emptyAction}
+        variant="widget"
+      />
     )
   }
 
