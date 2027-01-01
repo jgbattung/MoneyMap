@@ -14,7 +14,7 @@ import { CHART_DRAW_MS } from '@/lib/motion'
 import { useNetWorthHistory } from '@/hooks/useNetWorthHistory'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Skeleton } from '@/components/ui/skeleton'
-import { TrendingUp } from 'lucide-react'
+import { AlertCircle, TrendingUp } from 'lucide-react'
 
 const chartConfig = {
   netWorth: {
@@ -73,7 +73,8 @@ const NetWorthHistoryChart = () => {
     return (
       <div className='flex flex-col gap-3'>
         <div className='flex flex-col items-center justify-center py-16 text-center'>
-          <p className='text-error-600 font-semibold'>Failed to load net worth history</p>
+          <AlertCircle className='h-8 w-8 text-text-error mb-2' aria-hidden='true' />
+          <p className='text-foreground font-semibold'>Failed to load net worth history</p>
           <p className='text-muted-foreground text-sm mt-2'>{error}</p>
         </div>
       </div>

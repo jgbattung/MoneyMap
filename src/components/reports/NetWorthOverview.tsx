@@ -1,5 +1,6 @@
 "use client"
 
+import { AlertCircle } from 'lucide-react'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useNetWorth } from '@/hooks/useNetWorth'
@@ -142,7 +143,8 @@ const NetWorthOverview = () => {
     return (
       <div className='money-map-card flex flex-col max-w-5xl gap-3'>
         <div className='flex flex-col items-center justify-center py-12 text-center'>
-          <p className='text-error-600 font-semibold'>Failed to load net worth</p>
+          <AlertCircle className='h-8 w-8 text-text-error mb-2' aria-hidden='true' />
+          <p className='text-foreground font-semibold'>Failed to load net worth</p>
           <p className='text-muted-foreground text-sm mt-2'>{wholeCardError}</p>
         </div>
       </div>

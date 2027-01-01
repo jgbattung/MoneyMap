@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/lib/prisma";
+import { currentPhMonth, monthRange } from "@/lib/mcp/dates";
 
 export const dynamic = 'force-dynamic';
 
@@ -29,10 +30,6 @@ export async function GET(req: NextRequest) {
 
     const userId = session.user.id;
 
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-
     const [expenseTypes, spendingGroups] = await Promise.all([
       db.expenseType.findMany({
         where: {
@@ -49,10 +46,7 @@ export async function GET(req: NextRequest) {
         by: ['expenseTypeId'],
         where: {
           userId,
-          date: {
-            gte: startOfMonth,
-            lte: endOfMonth,
-          },
+          date: monthRange(currentPhMonth()),
           isInstallment: false,
         },
         _sum: { amount: true },

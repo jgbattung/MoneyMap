@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 vi.mock('next/headers', () => ({
@@ -206,5 +206,20 @@ describe('GET /api/dashboard/budget-status', () => {
 
     expect(response.status).toBe(500);
     expect(data.error).toBe('Failed to fetch budget status');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('counts the new month as soon as it starts in the Philippines', async () => {
+    // 00:30 on 1 January 2027 in the Philippines, still 31 December 2026 in UTC
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T16:30:00.000Z') });
+    vi.mocked(db.expenseType.findMany).mockResolvedValue([]);
+    vi.mocked(db.expenseTransaction.groupBy).mockResolvedValue([]);
+
+    await GET(makeRequest());
+
+    expect(vi.mocked(db.expenseTransaction.groupBy).mock.calls[0][0].where?.date).toEqual({ gte: new Date('2027-01-01T00:00:00.000Z'), lt: new Date('2027-02-01T00:00:00.000Z') });
   });
 });

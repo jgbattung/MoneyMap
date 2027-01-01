@@ -143,8 +143,8 @@ interface ErrorStateProps {
 
 const ErrorState = ({ error, type, onRetry }: ErrorStateProps) => (
   <div className="flex flex-col items-center justify-center py-8 text-center gap-1">
-    <AlertCircle className="h-8 w-8 text-error-600" />
-    <p className="text-error-600 font-semibold">
+    <AlertCircle className="h-8 w-8 text-text-error" />
+    <p className="text-foreground font-semibold">
       Failed to load {type === 'accounts' ? 'accounts' : 'credit cards'}
     </p>
     <p className="text-muted-foreground text-sm">{error}</p>

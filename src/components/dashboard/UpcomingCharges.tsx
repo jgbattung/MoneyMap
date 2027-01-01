@@ -1,5 +1,6 @@
 "use client"
 
+import { AlertCircle } from 'lucide-react'
 import React from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
@@ -57,7 +58,8 @@ const UpcomingCharges = () => {
       <div className='flex flex-col gap-3'>
         <Heading />
         <div className='flex flex-col items-center justify-center py-8 text-center'>
-          <p className='text-error-600 font-semibold'>Failed to load upcoming charges</p>
+          <AlertCircle className='h-8 w-8 text-text-error mb-2' aria-hidden='true' />
+          <p className='text-foreground font-semibold'>Failed to load upcoming charges</p>
           <p className='text-muted-foreground text-sm mt-2'>{error}</p>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/lib/prisma";
+import { currentPhMonth } from "@/lib/mcp/dates";
 
 export const dynamic = 'force-dynamic';
 
@@ -86,9 +87,7 @@ export async function GET() {
     }
 
     // Filter out future months
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth() + 1;
+    const currentMonth = currentPhMonth();
 
     // Group by year
     const yearMap = new Map<number, AnnualSummaryMonth[]>();
@@ -99,7 +98,7 @@ export async function GET() {
       const month = parseInt(monthStr);
 
       // Skip future months
-      if (year > currentYear || (year === currentYear && month > currentMonth)) {
+      if (`${year}-${String(month).padStart(2, "0")}` > currentMonth) {
         continue;
       }
 

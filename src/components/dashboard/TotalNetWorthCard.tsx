@@ -62,8 +62,8 @@ const TotalNetWorthCard = () => {
     return (
       <div className='flex flex-col gap-3'>
         <div className='flex flex-col items-center justify-center py-8 text-center gap-2'>
-          <AlertCircle className="h-8 w-8 text-error-600" />
-          <p className='text-error-600 font-semibold'>Failed to load net worth</p>
+          <AlertCircle className="h-8 w-8 text-text-error" />
+          <p className='text-foreground font-semibold'>Failed to load net worth</p>
           <p className='text-muted-foreground text-sm'>{error}</p>
           <button
             type="button"

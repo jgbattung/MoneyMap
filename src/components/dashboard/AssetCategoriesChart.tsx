@@ -48,8 +48,8 @@ const AssetCategoriesChart = () => {
       <div className='flex flex-col gap-3'>
         <h2 className='text-lg font-semibold text-foreground tracking-tight'>Asset Categories</h2>
         <div className='flex flex-col items-center justify-center py-12 text-center'>
-          <AlertCircle className='h-8 w-8 text-error-600 mx-auto mb-2' />
-          <p className='text-error-600 font-semibold text-sm'>Failed to load categories</p>
+          <AlertCircle className='h-8 w-8 text-text-error mx-auto mb-2' />
+          <p className='text-foreground font-semibold text-sm'>Failed to load categories</p>
           <p className='text-muted-foreground text-xs mt-1'>{error}</p>
           <button
             onClick={() => refetch()}

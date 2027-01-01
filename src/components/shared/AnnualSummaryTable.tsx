@@ -57,7 +57,7 @@ export default function AnnualSummaryTable() {
         <h2 className="text-foreground font-semibold text-sm md:text-base mb-4">
           Annual Summary
         </h2>
-        <p className="text-error-400 text-sm text-center py-8">
+        <p className="text-text-error text-sm text-center py-8">
           Failed to load annual summary.
         </p>
       </div>

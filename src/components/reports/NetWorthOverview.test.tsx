@@ -26,6 +26,7 @@ vi.mock('@/components/forms/SetTargetDialog', () => ({
 }));
 
 vi.mock('lucide-react', () => ({
+  AlertCircle: () => React.createElement('svg', { 'data-testid': 'icon-alert' }),
   ArrowUp: () => React.createElement('svg', { 'data-testid': 'icon-arrow-up' }),
   ArrowDown: () => React.createElement('svg', { 'data-testid': 'icon-arrow-down' }),
   ArrowRight: () => React.createElement('svg', { 'data-testid': 'icon-arrow-right' }),

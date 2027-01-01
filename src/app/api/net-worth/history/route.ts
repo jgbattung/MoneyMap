@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { computeCumulativeNetWorth, getMonthlyFlowAggregates } from "@/lib/net-worth-history";
+import { currentPhMonth } from "@/lib/mcp/dates";
 
 export const dynamic = 'force-dynamic';
 
@@ -30,8 +31,8 @@ export async function GET(_req: NextRequest) {
 
     // Build the full-history window (oldest data month -> current month, oldest first).
     // The client slices this to the user-selected range (3M / 6M / 1Y / All).
-    const now = new Date();
-    const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const [currentYear, currentMonth] = currentPhMonth().split("-").map(Number);
+    const currentMonthStart = new Date(currentYear, currentMonth - 1, 1);
 
     let windowStart: Date;
     const allRows = [...incomeRows, ...expenseRows];
@@ -42,7 +43,7 @@ export async function GET(_req: NextRequest) {
       windowStart = new Date(earliest.year, earliest.month - 1, 1);
     } else {
       // No transaction history: keep a trailing 12-month window so the chart isn't a single point.
-      windowStart = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+      windowStart = new Date(currentYear, currentMonth - 12, 1);
     }
 
     // Start one month before windowStart: that leading month has zero flows,
