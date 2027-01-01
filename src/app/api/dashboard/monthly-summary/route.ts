@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/lib/prisma";
+import { addMonths, currentPhMonth, monthRange } from "@/lib/mcp/dates";
 
 export const dynamic = 'force-dynamic';
 
@@ -21,26 +22,23 @@ export async function GET(_req: NextRequest) {
     const userId = session.user.id;
 
     // Calculate date ranges
-    const now = new Date();
-    const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-    
-    const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+    const currentMonth = currentPhMonth();
+    const currentMonthRange = monthRange(currentMonth);
+    const lastMonthRange = monthRange(addMonths(currentMonth, -1));
 
     // Use aggregate to let PostgreSQL do the summation instead of fetching all rows
     const [currentMonthIncome, currentMonthExpenses, lastMonthIncome, lastMonthExpenses] = await Promise.all([
       db.incomeTransaction.aggregate({
         where: {
           userId,
-          date: { gte: currentMonthStart, lte: currentMonthEnd },
+          date: currentMonthRange,
         },
         _sum: { amount: true },
       }),
       db.expenseTransaction.aggregate({
         where: {
           userId,
-          date: { gte: currentMonthStart, lte: currentMonthEnd },
+          date: currentMonthRange,
           isInstallment: false,
         },
         _sum: { amount: true },
@@ -48,14 +46,14 @@ export async function GET(_req: NextRequest) {
       db.incomeTransaction.aggregate({
         where: {
           userId,
-          date: { gte: lastMonthStart, lte: lastMonthEnd },
+          date: lastMonthRange,
         },
         _sum: { amount: true },
       }),
       db.expenseTransaction.aggregate({
         where: {
           userId,
-          date: { gte: lastMonthStart, lte: lastMonthEnd },
+          date: lastMonthRange,
           isInstallment: false,
         },
         _sum: { amount: true },

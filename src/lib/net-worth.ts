@@ -1,4 +1,5 @@
 import { db } from "@/lib/prisma";
+import { currentPhMonth, monthRange } from "@/lib/mcp/dates";
 
 export async function calculateCurrentNetWorth(userId: string): Promise<number> {
   const result = await db.financialAccount.aggregate({
@@ -20,21 +21,14 @@ export async function calculateMonthlyChange(userId: string, currentNetWorth: nu
   change: number;
   percentage: number;
 }> {
-  const today = new Date();
-
-  // Get start and end of current month
-  const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-  const endOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0, 23, 59, 59, 999);
+  const thisMonth = monthRange(currentPhMonth());
 
   const [incomeThisMonth, expensesThisMonth] = await Promise.all([
     db.incomeTransaction.aggregate({
       where: {
         userId,
         account: { addToNetWorth: true },
-        date: {
-          gte: startOfMonth,
-          lte: endOfMonth,
-        },
+        date: thisMonth,
       },
       _sum: { amount: true },
     }),
@@ -43,10 +37,7 @@ export async function calculateMonthlyChange(userId: string, currentNetWorth: nu
         userId,
         account: { addToNetWorth: true },
         isInstallment: { not: true },
-        date: {
-          gte: startOfMonth,
-          lte: endOfMonth,
-        },
+        date: thisMonth,
       },
       _sum: { amount: true },
     }),

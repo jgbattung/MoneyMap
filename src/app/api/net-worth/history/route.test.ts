@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { computeCumulativeNetWorth } from '@/lib/net-worth-history';
 
 vi.mock('next/headers', () => ({
@@ -145,5 +145,22 @@ describe('GET /api/net-worth/history — leading-month window (Phase 2 off-by-on
     const response = await GET({} as any);
     expect(response.status).toBe(500);
     expect((await response.json()).error).toBe('Failed to fetch net worth history');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('ends at the new month as soon as it starts in the Philippines', async () => {
+    // 00:30 on 1 January 2027 in the Philippines, still 31 December 2026 in UTC
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T16:30:00.000Z') });
+    vi.mocked(db.financialAccount.findMany).mockResolvedValue([{ id: 'acc-1', initialBalance: '100' }] as any);
+    vi.mocked(db.$queryRaw)
+      .mockResolvedValueOnce([{ year: 2026, month: 12, total: 50 }] as any)
+      .mockResolvedValueOnce([] as any);
+
+    const { history } = await (await GET({} as any)).json();
+
+    expect(history.map((h: any) => h.month)).toEqual(['Nov 2026', 'Dec 2026', 'Jan 2027']);
   });
 });

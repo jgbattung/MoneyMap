@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 vi.mock('next/headers', () => ({
@@ -171,5 +171,25 @@ describe('GET /api/dashboard/monthly-summary', () => {
 
     expect(response.status).toBe(200);
     expect(data.currentMonth.savings).toBe(-1000);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('compares the new month with the one before as soon as it starts in the Philippines', async () => {
+    // 00:30 on 1 January 2027 in the Philippines, still 31 December 2026 in UTC
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T16:30:00.000Z') });
+    vi.mocked(db.incomeTransaction.aggregate).mockResolvedValue({ _sum: { amount: 0 } } as any);
+    vi.mocked(db.expenseTransaction.aggregate).mockResolvedValue({ _sum: { amount: 0 } } as any);
+
+    await GET(makeRequest());
+
+    const expected = [
+      { gte: new Date('2027-01-01T00:00:00.000Z'), lt: new Date('2027-02-01T00:00:00.000Z') },
+      { gte: new Date('2026-12-01T00:00:00.000Z'), lt: new Date('2027-01-01T00:00:00.000Z') },
+    ];
+    expect(vi.mocked(db.incomeTransaction.aggregate).mock.calls.map(([a]) => a.where?.date)).toEqual(expected);
+    expect(vi.mocked(db.expenseTransaction.aggregate).mock.calls.map(([a]) => a.where?.date)).toEqual(expected);
   });
 });
