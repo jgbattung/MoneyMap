@@ -107,8 +107,8 @@ const SkeletonBudgetList = () => (
 
 const ErrorState = ({ error, onRetry }: { error: string; onRetry: () => void }) => (
   <div className="flex flex-col items-center justify-center py-8 text-center">
-    <AlertCircle className="h-8 w-8 text-error-600 mx-auto mb-2" />
-    <p className="text-sm text-error-600 font-semibold">Failed to load budget status</p>
+    <AlertCircle className="h-8 w-8 text-text-error mx-auto mb-2" />
+    <p className="text-sm text-foreground font-semibold">Failed to load budget status</p>
     <p className="text-xs text-muted-foreground mt-1">{error}</p>
     <button
       onClick={onRetry}

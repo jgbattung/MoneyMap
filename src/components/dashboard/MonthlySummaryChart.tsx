@@ -1,7 +1,7 @@
 "use client"
 
 import React from 'react'
-import { TrendingUp, TrendingDown, Minus, BarChart3 } from 'lucide-react'
+import { AlertCircle, TrendingUp, TrendingDown, Minus, BarChart3 } from 'lucide-react'
 import { useMonthlySummary } from '@/hooks/useMonthlySummary'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -54,7 +54,8 @@ const MonthlySummaryChart = () => {
       <div className='flex flex-col gap-3'>
         <h2 className='text-lg font-semibold text-foreground tracking-tight'>Monthly Summary</h2>
         <div className='flex flex-col items-center justify-center py-12 text-center'>
-          <p className='text-error-600 font-semibold text-sm'>Failed to load summary</p>
+          <AlertCircle className='h-8 w-8 text-text-error mb-2' aria-hidden='true' />
+          <p className='text-foreground font-semibold text-sm'>Failed to load summary</p>
           <p className='text-muted-foreground text-xs mt-1'>{error}</p>
         </div>
       </div>

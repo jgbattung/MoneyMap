@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { IconArrowDown, IconArrowUp, IconArrowRight } from '@tabler/icons-react';
-import { ArrowLeftRight } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight } from 'lucide-react';
 import { format } from 'date-fns';
 import { motion, useReducedMotion } from 'framer-motion';
 import { EASE_OUT_QUINT, MOTION_DURATION, STAGGER_STEP } from '@/lib/motion';
@@ -107,7 +107,8 @@ const RecentTransactions = () => {
     return (
       <div className='flex flex-col gap-3'>
         <div className='flex flex-col items-center justify-center py-8 text-center'>
-          <p className='text-error-600 font-semibold'>Failed to load recent transactions</p>
+          <AlertCircle className='h-8 w-8 text-text-error mb-2' aria-hidden='true' />
+          <p className='text-foreground font-semibold'>Failed to load recent transactions</p>
           <p className='text-muted-foreground text-sm mt-2'>{error}</p>
         </div>
       </div>
